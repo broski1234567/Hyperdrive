@@ -3,45 +3,147 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hyperdrive — Wisp v2 File & Asset Engine</title>
+  <title>Hyperdrive — Wisp v2 & libcurl.js Loader</title>
+  <script src="https://cdn.jsdelivr.net/npm/libcurl.js@latest/libcurl_full.js" defer></script>
+  <script src="./hyperdrive.js" defer></script>
   <style>
-    body { font-family: system-ui, sans-serif; margin: 0; padding: 16px; background: #111; color: #f5f5f5; }
-    .bar { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
-    input { flex: 1; min-width: 260px; padding: 10px; border-radius: 6px; border: 1px solid #333; background: #1e1e1e; color: #fff; }
-    button { padding: 10px 14px; border-radius: 6px; border: 0; background: #3b82f6; color: #fff; cursor: pointer; }
-    #hyperdrive-stage { border: 1px solid #2b2b2b; border-radius: 8px; padding: 16px; background: #181818; min-height: 360px; }
-    pre { background: #0c0c0c; padding: 12px; border-radius: 8px; overflow: auto; max-height: 220px; }
+    body {
+      font-family: system-ui, -apple-system, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #101216;
+      color: #f3f4f6;
+    }
+    .toolbar {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+      margin-bottom: 12px;
+    }
+    input[type="url"] {
+      flex: 1;
+      min-width: 260px;
+      padding: 10px 12px;
+      border-radius: 6px;
+      border: 1px solid #2d333b;
+      background: #1a1e24;
+      color: #fff;
+    }
+    button {
+      padding: 10px 14px;
+      border-radius: 6px;
+      border: 0;
+      background: #2563eb;
+      color: #fff;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.secondary {
+      background: #374151;
+    }
+    button.danger {
+      background: #991b1b;
+    }
+    #status {
+      background: #161a20;
+      border: 1px solid #262c36;
+      border-radius: 6px;
+      padding: 10px 12px;
+      margin-bottom: 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 13px;
+      color: #93c5fd;
+    }
+    #proxyFrame {
+      width: 100%;
+      height: 520px;
+      border: 1px solid #2d333b;
+      border-radius: 8px;
+      background: #ffffff;
+    }
+    h3 {
+      margin: 16px 0 8px;
+      font-size: 15px;
+    }
+    #fileTree {
+      background: #161a20;
+      border: 1px solid #262c36;
+      border-radius: 8px;
+      padding: 12px;
+      max-height: 220px;
+      overflow: auto;
+      font-size: 12px;
+      color: #d1d5db;
+    }
   </style>
 </head>
 <body>
-  <div class="bar">
-    <input id="target-url" type="url" value="https://poki.com/" placeholder="Enter target URL (e.g., https://poki.com/)" />
-    <button id="load-btn" type="button">Load Through Hyperdrive</button>
-    <button id="tree-btn" type="button">Show File Tree</button>
+  <div class="toolbar">
+    <input id="targetUrl" type="url" value="https://example.com/" placeholder="Enter URL (e.g., https://example.com/)" />
+    <button id="loadBtn" type="button">Load in Frame</button>
+    <button id="treeBtn" type="button" class="secondary">Show File Tree</button>
+    <button id="resetBtn" type="button" class="danger">Clear VFS</button>
   </div>
 
-  <div id="hyperdrive-stage"></div>
+  <div id="status">Initializing libcurl.js and Wisp v2...</div>
+
+  <iframe id="proxyFrame"
+          sandbox="allow-scripts allow-same-origin"
+          title="Hyperdrive Frame">
+  </iframe>
+
   <h3>Virtual File Structure</h3>
-  <pre id="file-tree">[]</pre>
+  <pre id="fileTree">[]</pre>
 
-  <script src="./hyperdrive.js"></script>
   <script>
-    const urlInput = document.getElementById("target-url");
-    const stage = document.getElementById("hyperdrive-stage");
-    const treeOut = document.getElementById("file-tree");
+    const targetInput = document.getElementById("targetUrl");
+    const statusEl = document.getElementById("status");
+    const frameEl = document.getElementById("proxyFrame");
+    const treeEl = document.getElementById("fileTree");
 
-    document.getElementById("load-btn").addEventListener("click", async () => {
-      treeOut.textContent = "Loading via Hyperdrive + Wisp v2...";
+    function setStatus(text) {
+      statusEl.textContent = text;
+    }
+
+    function renderTree() {
+      if (!window.hyperdrive) return;
+      treeEl.textContent = JSON.stringify(window.hyperdrive.vfs.tree(), null, 2);
+    }
+
+    window.addEventListener("DOMContentLoaded", async () => {
       try {
-        const tree = await window.hyperdrive.loadWebsite(urlInput.value.trim(), stage);
-        treeOut.textContent = JSON.stringify(tree, null, 2);
+        await window.hyperdrive.ensureLibcurlReady();
+        setStatus(`Ready — Wisp endpoint: ${window.hyperdrive.wispUrl}`);
       } catch (err) {
-        treeOut.textContent = "Error: " + err.message;
+        setStatus(`Init warning: ${err.message}`);
       }
     });
 
-    document.getElementById("tree-btn").addEventListener("click", () => {
-      treeOut.textContent = JSON.stringify(window.hyperdrive.vfs.tree(), null, 2);
+    document.getElementById("loadBtn").addEventListener("click", async () => {
+      const rawUrl = targetInput.value.trim();
+      if (!rawUrl) return;
+
+      try {
+        setStatus(`Loading ${rawUrl} via Hyperdrive...`);
+        const tree = await window.hyperdrive.loadPageIntoFrame(rawUrl, frameEl);
+        treeEl.textContent = JSON.stringify(tree || [], null, 2);
+        setStatus(`Loaded ${rawUrl} (${(tree || []).length} VFS entries)`);
+      } catch (err) {
+        setStatus(`Load failed: ${err.message}`);
+      }
+    });
+
+    document.getElementById("treeBtn").addEventListener("click", () => {
+      renderTree();
+    });
+
+    document.getElementById("resetBtn").addEventListener("click", () => {
+      if (!window.hyperdrive) return;
+      window.hyperdrive.vfs.clear();
+      frameEl.removeAttribute("src");
+      frameEl.srcdoc = "";
+      renderTree();
+      setStatus("Cleared VFS cache and frame.");
     });
   </script>
 </body>
