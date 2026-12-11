@@ -66,11 +66,13 @@
       this.baseUrl = options.baseUrl || null;
       this.wispSocket = null;
       this.ready = false;
+      this._nativeFetch = window.fetch.bind(window);
+      this._observer = null;
       this._rewrittenFrames = new WeakSet();
       this._rewrittenScripts = new WeakSet();
       this._hydratedNodes = new WeakSet();
       this._inFlightAssets = new Map();
-      this._isHydrating = false;
+      this._hydrationDepth = 0;
       this._initWispV2();
     }
 
@@ -95,6 +97,18 @@
       }
     }
 
+    _pauseObserver() {
+      if (this._observer) {
+        this._observer.disconnect();
+      }
+    }
+
+    _resumeObserver() {
+      if (this._observer && this._hydrationDepth === 0) {
+        this._observer.observe(document.documentElement, { childList: true, subtree: true });
+      }
+    }
+
     resolveUrl(input, base = this.baseUrl || window.location.href) {
       if (
         !input ||
@@ -113,7 +127,7 @@
       if (window.libcurl && typeof window.libcurl.fetch === "function") {
         return window.libcurl.fetch(resolved, init);
       }
-      return fetch(resolved, init);
+      return this._nativeFetch(resolved, init);
     }
 
     async fetchAsset(targetUrl, options = {}) {
@@ -294,18 +308,18 @@
     }
 
     async hydrateDom(root = document, baseUrl = this.baseUrl) {
-      if (!baseUrl || this._isHydrating) return;
+      if (!baseUrl || this._hydrationDepth > 3) return;
       const targetRoot = root && (root.nodeType === Node.ELEMENT_NODE || root === document) ? root : null;
       if (!targetRoot) return;
       if (targetRoot !== document && this._hydratedNodes.has(targetRoot)) return;
 
-      this._isHydrating = true;
+      this._hydrationDepth += 1;
+      this._pauseObserver();
       try {
         if (targetRoot !== document) {
           this._hydratedNodes.add(targetRoot);
         }
 
-        // 1. Inline <style> blocks
         const styles = [...targetRoot.querySelectorAll("style")];
         for (const styleEl of styles) {
           if (this._hydratedNodes.has(styleEl)) continue;
@@ -315,7 +329,6 @@
           }
         }
 
-        // 2. <link rel="stylesheet" | "icon" | "apple-touch-icon">
         const links = [...targetRoot.querySelectorAll("link[href]")];
         for (const linkEl of links) {
           if (this._hydratedNodes.has(linkEl)) continue;
@@ -333,7 +346,6 @@
           }
         }
 
-        // 3. <img>, <source>, <video>, <audio>
         const mediaEls = [...targetRoot.querySelectorAll("img, source, video, audio")];
         for (const el of mediaEls) {
           if (this._hydratedNodes.has(el)) continue;
@@ -355,7 +367,6 @@
           }
         }
 
-        // 4. Inline style="..." url(...)
         const styledNodes = [...targetRoot.querySelectorAll("[style*='url(']")];
         for (const node of styledNodes) {
           if (this._hydratedNodes.has(node)) continue;
@@ -366,7 +377,6 @@
           }
         }
 
-        // 5. <script> elements
         const scripts = [...targetRoot.querySelectorAll("script")];
         for (const scriptEl of scripts) {
           if (this._rewrittenScripts.has(scriptEl)) continue;
@@ -385,13 +395,13 @@
           }
         }
 
-        // 6. <iframe> elements
         const iframes = [...targetRoot.querySelectorAll("iframe")];
         for (const frameEl of iframes) {
           await this.rewriteIframe(frameEl, baseUrl);
         }
       } finally {
-        this._isHydrating = false;
+        this._hydrationDepth = Math.max(0, this._hydrationDepth - 1);
+        this._resumeObserver();
       }
     }
 
@@ -404,13 +414,15 @@
       this.vfs.put(absPageUrl, new Blob([html], { type: "text/html" }), "text/html");
 
       if (container) {
-        this._isHydrating = true;
+        this._hydrationDepth += 1;
+        this._pauseObserver();
         try {
           container.innerHTML = html;
         } finally {
-          this._isHydrating = false;
+          this._hydrationDepth = Math.max(0, this._hydrationDepth - 1);
         }
         await this.hydrateDom(container, absPageUrl);
+        this._resumeObserver();
       }
 
       return this.vfs.tree();
@@ -418,23 +430,23 @@
 
     installHooks() {
       const self = this;
-      const nativeFetch = window.fetch.bind(window);
+      this._nativeFetch = window.fetch.bind(window);
 
       window.fetch = async (input, init) => {
         const raw = typeof input === "string" ? input : input.url;
         if (!raw || raw.startsWith("blob:") || raw.startsWith("data:")) {
-          return nativeFetch(input, init);
+          return self._nativeFetch(input, init);
         }
         const resolved = self.resolveUrl(raw);
         if (resolved.startsWith(window.location.origin) && !resolved.includes("/__hyperdrive/")) {
-          return nativeFetch(input, init);
+          return self._nativeFetch(input, init);
         }
         const entry = await self.fetchAsset(resolved, { init });
-        return nativeFetch(entry ? entry.objectUrl : resolved, init);
+        return self._nativeFetch(entry ? entry.objectUrl : resolved, init);
       };
 
-      const observer = new MutationObserver((mutations) => {
-        if (self._isHydrating || !self.baseUrl) return;
+      this._observer = new MutationObserver((mutations) => {
+        if (self._hydrationDepth > 0 || !self.baseUrl) return;
         for (const mutation of mutations) {
           for (const node of mutation.addedNodes) {
             if (node.nodeType !== Node.ELEMENT_NODE) continue;
@@ -448,7 +460,7 @@
         }
       });
 
-      observer.observe(document.documentElement, { childList: true, subtree: true });
+      this._resumeObserver();
     }
   }
 
