@@ -3,148 +3,845 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Hyperdrive — Wisp v2 & libcurl.js Loader</title>
-  <script src="https://cdn.jsdelivr.net/npm/libcurl.js@latest/libcurl_full.js" defer></script>
-  <script src="./hyperdrive.js" defer></script>
+  <title>Hyperdrive — Built-in Wisp v2 &amp; Asset Transport</title>
   <style>
+    :root {
+      --bg: #0b0f17;
+      --panel: #131a26;
+      --panel-2: #192232;
+      --text: #e6edf7;
+      --muted: #93a4bc;
+      --accent: #38bdf8;
+      --accent-2: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+      --border: #263246;
+      --mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+      --sans: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
     body {
-      font-family: system-ui, -apple-system, sans-serif;
       margin: 0;
-      padding: 16px;
-      background: #101216;
-      color: #f3f4f6;
+      font-family: var(--sans);
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
     }
-    .toolbar {
+
+    header {
+      padding: 18px 24px;
+      border-bottom: 1px solid var(--border);
+      background: rgba(19, 26, 38, 0.9);
       display: flex;
-      gap: 8px;
       flex-wrap: wrap;
-      margin-bottom: 12px;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
     }
-    input[type="url"] {
-      flex: 1;
-      min-width: 260px;
-      padding: 10px 12px;
-      border-radius: 6px;
-      border: 1px solid #2d333b;
-      background: #1a1e24;
-      color: #fff;
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 1.15rem;
+      letter-spacing: 0.02em;
     }
+
+    .badge {
+      font-size: 0.72rem;
+      font-family: var(--mono);
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(56, 189, 248, 0.14);
+      color: var(--accent);
+      border: 1px solid rgba(56, 189, 248, 0.35);
+    }
+
+    .status-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      font-family: var(--mono);
+      font-size: 0.8rem;
+      padding: 6px 12px;
+      border-radius: 999px;
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+    }
+
+    .dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: var(--warn);
+    }
+
+    .dot.ok { background: var(--accent-2); }
+    .dot.err { background: var(--err); }
+
+    main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 20px 24px 48px;
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      gap: 18px;
+    }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+    }
+
+    .card.wide {
+      grid-column: 1 / -1;
+    }
+
+    h2 {
+      margin: 0;
+      font-size: 1rem;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    label {
+      display: block;
+      font-size: 0.82rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+
+    input, textarea, select {
+      width: 100%;
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 9px 11px;
+      font-family: var(--mono);
+      font-size: 0.82rem;
+    }
+
+    textarea {
+      min-height: 110px;
+      resize: vertical;
+    }
+
+    .row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      align-items: center;
+    }
+
     button {
-      padding: 10px 14px;
-      border-radius: 6px;
-      border: 0;
-      background: #2563eb;
-      color: #fff;
+      background: var(--accent);
+      color: #061018;
+      border: none;
+      border-radius: 8px;
+      padding: 8px 13px;
       font-weight: 600;
+      font-size: 0.84rem;
       cursor: pointer;
     }
+
     button.secondary {
-      background: #374151;
+      background: var(--panel-2);
+      color: var(--text);
+      border: 1px solid var(--border);
     }
-    button.danger {
-      background: #991b1b;
-    }
-    #status {
-      background: #161a20;
-      border: 1px solid #262c36;
-      border-radius: 6px;
-      padding: 10px 12px;
-      margin-bottom: 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
-      font-size: 13px;
-      color: #93c5fd;
-    }
-    #proxyFrame {
-      width: 100%;
-      height: 520px;
-      border: 1px solid #2d333b;
-      border-radius: 8px;
-      background: #ffffff;
-    }
-    h3 {
-      margin: 16px 0 8px;
-      font-size: 15px;
-    }
-    #fileTree {
-      background: #161a20;
-      border: 1px solid #262c36;
-      border-radius: 8px;
+
+    button:hover { filter: brightness(1.08); }
+
+    .preview-box {
+      min-height: 130px;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
       padding: 12px;
-      max-height: 220px;
-      overflow: auto;
-      font-size: 12px;
-      color: #d1d5db;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-wrap: wrap;
+      gap: 14px;
+    }
+
+    .preview-box img {
+      max-height: 110px;
+      max-width: 100%;
+      border-radius: 8px;
+      object-fit: contain;
+    }
+
+    .log {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 12px;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      max-height: 240px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+
+    .note {
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+
+    #hd-css-target {
+      width: 100%;
+      min-height: 90px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-weight: 600;
     }
   </style>
 </head>
 <body>
-  <div class="toolbar">
-    <input id="targetUrl" type="url" value="https://example.com/" placeholder="Enter URL (e.g., https://example.com/)" />
-    <button id="loadBtn" type="button">Load in Frame</button>
-    <button id="treeBtn" type="button" class="secondary">Show File Tree</button>
-    <button id="resetBtn" type="button" class="danger">Clear VFS</button>
-  </div>
+  <header>
+    <div class="brand">
+      <span>HYPERDRIVE</span>
+      <span class="badge">WISP v2 + BUILT-IN TRANSPORT</span>
+    </div>
+    <div class="status-pill">
+      <span id="wisp-dot" class="dot"></span>
+      <span id="wisp-status">Disconnected</span>
+    </div>
+  </header>
 
-  <div id="status">Initializing libcurl.js and Wisp v2...</div>
+  <main>
+    <!-- Wisp v2 Connection & Curl-style Request -->
+    <section class="card wide">
+      <h2>
+        <span>1. Wisp v2 Endpoint &amp; Hyperdrive Curl Request</span>
+        <span class="badge">Packet Types 0x01–0x05</span>
+      </h2>
+      <div class="row">
+        <div style="flex: 2; min-width: 240px;">
+          <label for="wisp-url">Wisp v2 WebSocket URL</label>
+          <input id="wisp-url" value="wss://anura.pro/wisp/" />
+        </div>
+        <div style="flex: 1; min-width: 170px;">
+          <label for="fallback-mode">HTTPS / Fallback Strategy</label>
+          <select id="fallback-mode">
+            <option value="smart" selected>Smart (Wisp v2 TCP -> Fetch Fallback)</option>
+            <option value="wisp-only">Wisp v2 Raw TCP Only</option>
+            <option value="fetch-only">Direct Fetch Only</option>
+          </select>
+        </div>
+        <div class="row" style="padding-top: 18px;">
+          <button id="btn-connect">Connect Wisp v2</button>
+          <button id="btn-disconnect" class="secondary">Disconnect</button>
+        </div>
+      </div>
 
-  <iframe id="proxyFrame"
-          sandbox="allow-scripts allow-same-origin"
-          title="Hyperdrive Frame">
-  </iframe>
+      <div class="row">
+        <div style="flex: 3; min-width: 260px;">
+          <label for="curl-target">Target URL (HTTP/HTTPS)</label>
+          <input id="curl-target" value="https://www.gstatic.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png" />
+        </div>
+        <div style="flex: 1; min-width: 120px;">
+          <label for="curl-method">Method</label>
+          <select id="curl-method">
+            <option>GET</option>
+            <option>HEAD</option>
+          </select>
+        </div>
+        <div style="padding-top: 18px;">
+          <button id="btn-curl">Run hyperdrive.curl()</button>
+        </div>
+      </div>
+      <div class="note">
+        Note: Wisp v2 proxies raw TCP/UDP streams over WebSocket. Plain JavaScript cannot complete a TLS handshake over raw TCP without a WASM TLS engine, so Smart mode uses Wisp v2 first and falls back to browser Fetch when TLS/CORS or relay policies require it.
+      </div>
+    </section>
 
-  <h3>Virtual File Structure</h3>
-  <pre id="fileTree">[]</pre>
+    <!-- Image Loader -->
+    <section class="card">
+      <h2>
+        <span>2. Image Loader (Apple, Google, Custom)</span>
+        <span class="badge">Blob URL</span>
+      </h2>
+      <div>
+        <label for="img-url">Image URL</label>
+        <input id="img-url" value="https://www.gstatic.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png" />
+      </div>
+      <div class="row">
+        <button id="btn-load-img">Load Image</button>
+        <button class="secondary preset-img" data-url="https://www.gstatic.com/images/branding/googlelogo/2x/googlelogo_color_272x92dp.png">Google Logo</button>
+        <button class="secondary preset-img" data-url="https://upload.wikimedia.org/wikipedia/commons/f/fa/Apple_logo_black.svg">Apple Mark</button>
+      </div>
+      <div id="img-preview" class="preview-box">
+        <span class="note">Loaded image appears here</span>
+      </div>
+    </section>
+
+    <!-- Stylesheet CSS url(...) Loader -->
+    <section class="card">
+      <h2>
+        <span>3. Custom Stylesheet url(...) Loader</span>
+        <span class="badge">CSS Rewriter</span>
+      </h2>
+      <div>
+        <label for="css-base">Base URL for Relative url(...) Paths</label>
+        <input id="css-base" value="https://www.gstatic.com/images/branding/" />
+      </div>
+      <div>
+        <label for="css-source">Stylesheet CSS</label>
+        <textarea id="css-source">#hd-css-target {
+  background-color: #182235;
+  background-image: url("googlelogo/2x/googlelogo_color_272x92dp.png");
+  background-repeat: no-repeat;
+  background-position: center;
+  background-size: contain;
+  color: transparent;
+}</textarea>
+      </div>
+      <div class="row">
+        <button id="btn-apply-css">Rewrite &amp; Inject Stylesheet</button>
+      </div>
+      <div id="hd-css-target">CSS Background Preview</div>
+    </section>
+
+    <!-- JS Loader -->
+    <section class="card wide">
+      <h2>
+        <span>4. JavaScript Loader (Module / Classic Execution)</span>
+        <span class="badge">Script Runner</span>
+      </h2>
+      <div>
+        <label for="js-source">JavaScript Source (or URL via Load JS URL)</label>
+        <textarea id="js-source">export const engine = "Hyperdrive Wisp v2";
+const box = document.getElementById("js-output");
+if (box) {
+  box.textContent = `Executed in module context -> ${engine} (${new Date().toISOString()})`;
+}</textarea>
+      </div>
+      <div class="row">
+        <input id="js-url" placeholder="Optional external .js URL..." style="flex: 2; min-width: 220px;" />
+        <button id="btn-fetch-js" class="secondary">Fetch JS URL</button>
+        <button id="btn-run-js">Execute as ES Module</button>
+      </div>
+      <div id="js-output" class="preview-box">
+        <span class="note">Script output will appear here</span>
+      </div>
+    </section>
+
+    <!-- Telemetry Log -->
+    <section class="card wide">
+      <h2>
+        <span>5. Hyperdrive Packet &amp; Request Log</span>
+        <button id="btn-clear-log" class="secondary">Clear Log</button>
+      </h2>
+      <div id="log" class="log"></div>
+    </section>
+  </main>
 
   <script>
-    const targetInput = document.getElementById("targetUrl");
-    const statusEl = document.getElementById("status");
-    const frameEl = document.getElementById("proxyFrame");
-    const treeEl = document.getElementById("fileTree");
+    /**
+     * Wisp v2 binary packet types (little-endian):
+     * 0x01 = CONNECT (streamId: u32, port: u16, streamType: u8 [1=TCP,2=UDP], hostname: utf8)
+     * 0x02 = DATA    (streamId: u32, payload: bytes)
+     * 0x03 = CONTINUE(streamId: u32, bufferRemaining: u32)
+     * 0x04 = CLOSE   (streamId: u32, reason: u8)
+     * 0x05 = INFO    (streamId: u32 [0], vMajor: u8, vMinor: u8, extensions: bytes)
+     */
+    const WISP_TYPE = {
+      CONNECT: 0x01,
+      DATA: 0x02,
+      CONTINUE: 0x03,
+      CLOSE: 0x04,
+      INFO: 0x05,
+    };
 
-    function setStatus(text) {
-      statusEl.textContent = text;
+    class WispV2Client {
+      constructor(wsUrl, onLog) {
+        this.wsUrl = wsUrl;
+        this.onLog = onLog || (() => {});
+        this.ws = null;
+        this.connected = false;
+        this.serverInfo = null;
+        this.streams = new Map();
+        this.nextStreamId = Math.floor(Math.random() * 0x7fff0000) + 1;
+      }
+
+      connect(timeoutMs = 6000) {
+        return new Promise((resolve, reject) => {
+          this.disconnect();
+          this.onLog(`Wisp v2: connecting to ${this.wsUrl}`);
+          // Request "wisp-v2" subprotocol; servers supporting v2 negotiate extension/info frames
+          const ws = new WebSocket(this.wsUrl, ["wisp-v2"]);
+          ws.binaryType = "arraybuffer";
+          this.ws = ws;
+
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              reject(new Error("Wisp v2 WebSocket connection timed out"));
+            }
+          }, timeoutMs);
+
+          ws.onopen = () => {
+            this.connected = true;
+            this.onLog(`Wisp v2: socket open (protocol="${ws.protocol || "default"}")`);
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              resolve(this);
+            }
+          };
+
+          ws.onmessage = (event) => {
+            if (event.data instanceof ArrayBuffer) {
+              this._handlePacket(new Uint8Array(event.data));
+            }
+          };
+
+          ws.onerror = () => {
+            this.onLog("Wisp v2: WebSocket error event");
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(new Error("Wisp v2 WebSocket error"));
+            }
+          };
+
+          ws.onclose = (ev) => {
+            this.connected = false;
+            this.onLog(`Wisp v2: closed (code=${ev.code}, reason=${ev.reason || "none"})`);
+            for (const [, st] of this.streams) {
+              st.onClose?.(ev.code);
+            }
+            this.streams.clear();
+          };
+        });
+      }
+
+      disconnect() {
+        this.connected = false;
+        if (this.ws) {
+          try {
+            this.ws.close(1000, "client disconnect");
+          } catch (_) {}
+          this.ws = null;
+        }
+      }
+
+      _sendPacket(type, streamId, payloadBytes) {
+        if (!this.ws || this.ws.readyState !== WebSocket.OPEN) {
+          throw new Error("Wisp v2 WebSocket is not open");
+        }
+        const payload = payloadBytes || new Uint8Array(0);
+        const buf = new ArrayBuffer(1 + 4 + payload.length);
+        const view = new DataView(buf);
+        const out = new Uint8Array(buf);
+        view.setUint8(0, type);
+        view.setUint32(1, streamId >>> 0, true);
+        out.set(payload, 5);
+        this.ws.send(buf);
+      }
+
+      _handlePacket(bytes) {
+        if (bytes.length < 5) return;
+        const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+        const type = view.getUint8(0);
+        const streamId = view.getUint32(1, true);
+        const payload = bytes.subarray(5);
+
+        if (type === WISP_TYPE.INFO) {
+          const major = payload[0] ?? 2;
+          const minor = payload[1] ?? 0;
+          const extBytes = payload.subarray(2);
+          this.serverInfo = { major, minor, extensionsLength: extBytes.length };
+          this.onLog(`Wisp v2 INFO: server v${major}.${minor}, extBytes=${extBytes.length}`);
+          return;
+        }
+
+        const stream = this.streams.get(streamId);
+        if (!stream) return;
+
+        if (type === WISP_TYPE.DATA) {
+          stream.onData?.(payload);
+        } else if (type === WISP_TYPE.CONTINUE) {
+          const pView = new DataView(payload.buffer, payload.byteOffset, payload.byteLength);
+          const credits = payload.byteLength >= 4 ? pView.getUint32(0, true) : 1;
+          stream.credits += credits;
+          stream.onContinue?.(credits);
+        } else if (type === WISP_TYPE.CLOSE) {
+          const reason = payload[0] ?? 0;
+          this.streams.delete(streamId);
+          stream.onClose?.(reason);
+        }
+      }
+
+      openTcpStream(host, port, handlers = {}) {
+        if (!this.connected) {
+          throw new Error("Not connected to Wisp v2 endpoint");
+        }
+        const streamId = this.nextStreamId++;
+        const hostBytes = new TextEncoder().encode(host);
+        const payload = new Uint8Array(1 + 2 + hostBytes.length);
+        const pView = new DataView(payload.buffer);
+        pView.setUint8(0, 0x01); // TCP stream
+        pView.setUint16(1, port, true);
+        payload.set(hostBytes, 3);
+
+        const stream = {
+          id: streamId,
+          host,
+          port,
+          credits: 16,
+          onData: handlers.onData,
+          onContinue: handlers.onContinue,
+          onClose: handlers.onClose,
+          send: (chunk) => {
+            const bytes = chunk instanceof Uint8Array ? chunk : new TextEncoder().encode(String(chunk));
+            this._sendPacket(WISP_TYPE.DATA, streamId, bytes);
+          },
+          close: (reason = 0x01) => {
+            this.streams.delete(streamId);
+            this._sendPacket(WISP_TYPE.CLOSE, streamId, new Uint8Array([reason]));
+          },
+        };
+
+        this.streams.set(streamId, stream);
+        this._sendPacket(WISP_TYPE.CONNECT, streamId, payload);
+        this.onLog(`Wisp v2 CONNECT stream=${streamId} -> ${host}:${port}`);
+        return stream;
+      }
     }
 
-    function renderTree() {
-      if (!window.hyperdrive) return;
-      treeEl.textContent = JSON.stringify(window.hyperdrive.vfs.tree(), null, 2);
+    class HyperdriveEngine {
+      constructor(options = {}) {
+        this.wisp = new WispV2Client(options.wispUrl || "wss://anura.pro/wisp/", (m) => this.log(m));
+        this.fallbackMode = options.fallbackMode || "smart";
+        this.onLog = options.onLog || null;
+      }
+
+      log(msg) {
+        this.onLog?.(msg);
+      }
+
+      async connect(wispUrl) {
+        if (wispUrl) this.wisp.wsUrl = wispUrl;
+        return this.wisp.connect();
+      }
+
+      disconnect() {
+        this.wisp.disconnect();
+      }
+
+      /**
+       * Attempts a raw HTTP/1.1 exchange over a Wisp v2 TCP stream (works for plain HTTP origins
+       * when the Wisp server allows port 80; HTTPS origins require TLS).
+       */
+      _requestOverWispRawHttp(urlObj, method = "GET", timeoutMs = 4500) {
+        return new Promise((resolve, reject) => {
+          if (!this.wisp.connected) {
+            reject(new Error("Wisp v2 socket not connected"));
+            return;
+          }
+          const port = Number(urlObj.port) || (urlObj.protocol === "https:" ? 443 : 80);
+          if (urlObj.protocol === "https:") {
+            reject(new Error("Raw Wisp TCP cannot perform TLS handshake without a WASM TLS stack"));
+            return;
+          }
+
+          const chunks = [];
+          let settled = false;
+          const timer = setTimeout(() => {
+            if (!settled) {
+              settled = true;
+              stream.close();
+              reject(new Error("Wisp raw HTTP stream timed out"));
+            }
+          }, timeoutMs);
+
+          const finishErr = (err) => {
+            if (!settled) {
+              settled = true;
+              clearTimeout(timer);
+              reject(err);
+            }
+          };
+
+          const stream = this.wisp.openTcpStream(urlObj.hostname, port, {
+            onData: (bytes) => {
+              chunks.push(new Uint8Array(bytes));
+            },
+            onClose: (reason) => {
+              if (settled) return;
+              settled = true;
+              clearTimeout(timer);
+              const totalLen = chunks.reduce((acc, c) => acc + c.length, 0);
+              if (totalLen === 0) {
+                reject(new Error(`Wisp stream closed with no payload (reason=0x${reason.toString(16)})`));
+                return;
+              }
+              const merged = new Uint8Array(totalLen);
+              let offset = 0;
+              for (const c of chunks) {
+                merged.set(c, offset);
+                offset += c.length;
+              }
+              const rawText = new TextDecoder("latin1").decode(merged);
+              const sepIdx = rawText.indexOf("\r\n\r\n");
+              if (sepIdx === -1) {
+                reject(new Error("Malformed HTTP/1.1 response over Wisp stream"));
+                return;
+              }
+              const headerBlock = rawText.slice(0, sepIdx);
+              const headerByteLen = new TextEncoder().encode(headerBlock + "\r\n\r\n").length;
+              const bodyBytes = merged.slice(headerByteLen);
+              const statusLine = headerBlock.split("\r\n")[0] || "";
+              const statusMatch = statusLine.match(/HTTP\/\d\.\d\s+(\d+)/);
+              const status = statusMatch ? Number(statusMatch[1]) : 200;
+              resolve({
+                transport: "wisp-v2-raw-http",
+                status,
+                blob: new Blob([bodyBytes]),
+              });
+            },
+          });
+
+          const pathAndQuery = `${urlObj.pathname || "/"}${urlObj.search || ""}`;
+          const reqHead =
+            `${method} ${pathAndQuery} HTTP/1.1\r\n` +
+            `Host: ${urlObj.host}\r\n` +
+            `User-Agent: Hyperdrive/2.0 (Wisp-v2)\r\n` +
+            `Connection: close\r\n\r\n`;
+          stream.send(reqHead);
+        });
+      }
+
+      async curl(url, init = {}) {
+        const urlObj = new URL(url);
+        const method = (init.method || "GET").toUpperCase();
+
+        if (this.fallbackMode !== "fetch-only" && this.wisp.connected) {
+          try {
+            const res = await this._requestOverWispRawHttp(urlObj, method);
+            this.log(`curl OK via Wisp v2 (${res.status}) -> ${url}`);
+            return res;
+          } catch (err) {
+            this.log(`Wisp v2 direct path note (${url}): ${err.message}`);
+            if (this.fallbackMode === "wisp-only") throw err;
+          }
+        }
+
+        const resp = await fetch(url, { method, mode: "cors" });
+        if (!resp.ok) {
+          throw new Error(`HTTP ${resp.status} ${resp.statusText}`);
+        }
+        const blob = await resp.blob();
+        this.log(`curl OK via Fetch fallback (${resp.status}) -> ${url}`);
+        return {
+          transport: "fetch-fallback",
+          status: resp.status,
+          blob,
+        };
+      }
+
+      async loadImage(url, targetImgEl) {
+        const { blob, transport } = await this.curl(url, { method: "GET" });
+        const objectUrl = URL.createObjectURL(blob);
+        await new Promise((resolve, reject) => {
+          targetImgEl.onload = () => resolve();
+          targetImgEl.onerror = () => reject(new Error("Image decode failed"));
+          targetImgEl.src = objectUrl;
+        });
+        return { objectUrl, transport };
+      }
+
+      async rewriteAndInjectStylesheet(cssText, baseUrl, styleElementId = "hyperdrive-injected-css") {
+        const urlRegex = /url\(\s*(['"]?)([^'")]+)\1\s*\)/gi;
+        const matches = [...cssText.matchAll(urlRegex)];
+        let rewritten = cssText;
+
+        for (const match of matches) {
+          const fullToken = match[0];
+          const rawRef = (match[2] || "").trim();
+          if (!rawRef || rawRef.startsWith("data:") || rawRef.startsWith("blob:")) continue;
+
+          const resolvedUrl = new URL(rawRef, baseUrl).href;
+          try {
+            const { blob } = await this.curl(resolvedUrl, { method: "GET" });
+            const blobUrl = URL.createObjectURL(blob);
+            rewritten = rewritten.split(fullToken).join(`url("${blobUrl}")`);
+            this.log(`CSS url() asset loaded -> ${resolvedUrl}`);
+          } catch (err) {
+            this.log(`CSS url() fallback failed for ${resolvedUrl}: ${err.message}`);
+          }
+        }
+
+        let styleEl = document.getElementById(styleElementId);
+        if (!styleEl) {
+          styleEl = document.createElement("style");
+          styleEl.id = styleElementId;
+          document.head.appendChild(styleEl);
+        }
+        styleEl.textContent = rewritten;
+        return rewritten;
+      }
+
+      async executeModuleCode(codeText) {
+        const blob = new Blob([codeText], { type: "text/javascript" });
+        const blobUrl = URL.createObjectURL(blob);
+        try {
+          const script = document.createElement("script");
+          script.type = "module";
+          script.src = blobUrl;
+          await new Promise((resolve, reject) => {
+            script.onload = () => resolve();
+            script.onerror = () => reject(new Error("Module script execution failed"));
+            document.body.appendChild(script);
+          });
+          this.log("Executed JS module via Hyperdrive Blob loader");
+        } finally {
+          setTimeout(() => URL.revokeObjectURL(blobUrl), 5000);
+        }
+      }
     }
 
-    window.addEventListener("DOMContentLoaded", async () => {
+    // --- UI Wiring ---
+    const logEl = document.getElementById("log");
+    const dotEl = document.getElementById("wisp-dot");
+    const statusEl = document.getElementById("wisp-status");
+
+    function appendLog(line) {
+      const ts = new Date().toLocaleTimeString();
+      logEl.textContent += `[${ts}] ${line}\n`;
+      logEl.scrollTop = logEl.scrollHeight;
+    }
+
+    const hd = new HyperdriveEngine({
+      wispUrl: document.getElementById("wisp-url").value.trim(),
+      fallbackMode: document.getElementById("fallback-mode").value,
+      onLog: appendLog,
+    });
+
+    function syncStatus() {
+      if (hd.wisp.connected) {
+        dotEl.className = "dot ok";
+        statusEl.textContent = `Connected (${hd.wisp.wsUrl})`;
+      } else {
+        dotEl.className = "dot";
+        statusEl.textContent = "Disconnected";
+      }
+    }
+
+    document.getElementById("fallback-mode").addEventListener("change", (e) => {
+      hd.fallbackMode = e.target.value;
+    });
+
+    document.getElementById("btn-connect").addEventListener("click", async () => {
       try {
-        await window.hyperdrive.ensureLibcurlReady();
-        setStatus(`Ready — Wisp endpoint: ${window.hyperdrive.wispUrl}`);
+        await hd.connect(document.getElementById("wisp-url").value.trim());
       } catch (err) {
-        setStatus(`Init warning: ${err.message}`);
+        appendLog(`Connect error: ${err.message}`);
+      }
+      syncStatus();
+    });
+
+    document.getElementById("btn-disconnect").addEventListener("click", () => {
+      hd.disconnect();
+      syncStatus();
+    });
+
+    document.getElementById("btn-curl").addEventListener("click", async () => {
+      const target = document.getElementById("curl-target").value.trim();
+      const method = document.getElementById("curl-method").value;
+      try {
+        const res = await hd.curl(target, { method });
+        appendLog(`Result: transport=${res.transport}, status=${res.status}, bytes=${res.blob.size}`);
+      } catch (err) {
+        appendLog(`curl failed: ${err.message}`);
       }
     });
 
-    document.getElementById("loadBtn").addEventListener("click", async () => {
-      const rawUrl = targetInput.value.trim();
-      if (!rawUrl) return;
-
+    async function renderImageFromInput(url) {
+      const box = document.getElementById("img-preview");
+      box.innerHTML = `<span class="note">Loading ${url}...</span>`;
+      const img = document.createElement("img");
       try {
-        setStatus(`Loading ${rawUrl} via Hyperdrive...`);
-        const tree = await window.hyperdrive.loadPageIntoFrame(rawUrl, frameEl);
-        treeEl.textContent = JSON.stringify(tree || [], null, 2);
-        setStatus(`Loaded ${rawUrl} (${(tree || []).length} VFS entries)`);
+        const { transport } = await hd.loadImage(url, img);
+        box.innerHTML = "";
+        box.appendChild(img);
+        const cap = document.createElement("div");
+        cap.className = "note";
+        cap.textContent = `Loaded via ${transport}`;
+        box.appendChild(cap);
       } catch (err) {
-        setStatus(`Load failed: ${err.message}`);
+        box.innerHTML = `<span class="note" style="color: var(--err);">Image error: ${err.message}</span>`;
+      }
+    }
+
+    document.getElementById("btn-load-img").addEventListener("click", () => {
+      renderImageFromInput(document.getElementById("img-url").value.trim());
+    });
+
+    document.querySelectorAll(".preset-img").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const url = btn.getAttribute("data-url");
+        document.getElementById("img-url").value = url;
+        renderImageFromInput(url);
+      });
+    });
+
+    document.getElementById("btn-apply-css").addEventListener("click", async () => {
+      const cssText = document.getElementById("css-source").value;
+      const baseUrl = document.getElementById("css-base").value.trim();
+      try {
+        await hd.rewriteAndInjectStylesheet(cssText, baseUrl);
+        appendLog("Stylesheet rewritten and injected");
+      } catch (err) {
+        appendLog(`CSS injection error: ${err.message}`);
       }
     });
 
-    document.getElementById("treeBtn").addEventListener("click", () => {
-      renderTree();
+    document.getElementById("btn-fetch-js").addEventListener("click", async () => {
+      const url = document.getElementById("js-url").value.trim();
+      if (!url) return;
+      try {
+        const res = await hd.curl(url, { method: "GET" });
+        document.getElementById("js-source").value = await res.blob.text();
+        appendLog(`Fetched JS source from ${url}`);
+      } catch (err) {
+        appendLog(`JS fetch failed: ${err.message}`);
+      }
     });
 
-    document.getElementById("resetBtn").addEventListener("click", () => {
-      if (!window.hyperdrive) return;
-      window.hyperdrive.vfs.clear();
-      frameEl.removeAttribute("src");
-      frameEl.srcdoc = "";
-      renderTree();
-      setStatus("Cleared VFS cache and frame.");
+    document.getElementById("btn-run-js").addEventListener("click", async () => {
+      const code = document.getElementById("js-source").value;
+      try {
+        await hd.executeModuleCode(code);
+      } catch (err) {
+        document.getElementById("js-output").textContent = `Error: ${err.message}`;
+        appendLog(`JS run error: ${err.message}`);
+      }
     });
+
+    document.getElementById("btn-clear-log").addEventListener("click", () => {
+      logEl.textContent = "";
+    });
+
+    appendLog("Hyperdrive initialized (no external scripts required).");
   </script>
 </body>
 </html>
