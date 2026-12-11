@@ -1,10 +1,12 @@
 (() => {
   const DEFAULT_WISP_ENDPOINT = "wss://wisp.mercurywork.shop/";
+  const GAME_ASSET_EXT_RE =
+    /(['"`])((?:\.\.?\/|\/)[^'"`\s?#]+\.(?:wasm|data|mem|unityweb|bundle|pck|json|xml|png|jpg|jpeg|webp|gif|svg|mp3|ogg|wav|m4a|bin))(\?[^'"`\s`]*)?\1/gi;
 
   class HyperdriveVFS {
     constructor(prefix = "/__hyperdrive") {
       this.prefix = prefix.replace(/\/+$/, "");
-      this.files = new Map(); // virtualPath -> { blob, url, mime, originalUrl, updatedAt }
+      this.files = new Map();
     }
 
     toVirtualPath(rawUrl) {
@@ -25,8 +27,8 @@
     put(originalUrl, blob, mimeType = "") {
       const vPath = this.toVirtualPath(originalUrl);
       const existing = this.files.get(vPath);
-      if (existing?.url) {
-        URL.revokeObjectURL(existing.url);
+      if (existing?.objectUrl) {
+        URL.revokeObjectURL(existing.objectUrl);
       }
       const finalBlob = mimeType ? new Blob([blob], { type: mimeType }) : blob;
       const objectUrl = URL.createObjectURL(finalBlob);
@@ -64,17 +66,20 @@
       this.baseUrl = options.baseUrl || null;
       this.wispSocket = null;
       this.ready = false;
+      this._rewrittenFrames = new WeakSet();
+      this._rewrittenScripts = new WeakSet();
+      this._hydratedNodes = new WeakSet();
+      this._inFlightAssets = new Map();
+      this._isHydrating = false;
       this._initWispV2();
     }
 
     _initWispV2() {
       try {
-        // Connect to MercuryWorkshop Wisp v2 endpoint using Wisp v2 subprotocol negotiation
         this.wispSocket = new WebSocket(this.wispUrl, ["wisp-v2"]);
         this.wispSocket.binaryType = "arraybuffer";
         this.wispSocket.addEventListener("open", () => {
           this.ready = true;
-          // Wisp v2 stream 0 handshake frame (version 2 marker)
           const handshake = new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x02]);
           this.wispSocket.send(handshake.buffer);
         });
@@ -91,7 +96,13 @@
     }
 
     resolveUrl(input, base = this.baseUrl || window.location.href) {
-      if (!input || input.startsWith("data:") || input.startsWith("blob:") || input.startsWith("javascript:")) {
+      if (
+        !input ||
+        input.startsWith("data:") ||
+        input.startsWith("blob:") ||
+        input.startsWith("javascript:") ||
+        input.startsWith("about:")
+      ) {
         return input;
       }
       return new URL(input, base).href;
@@ -107,44 +118,111 @@
 
     async fetchAsset(targetUrl, options = {}) {
       const resolved = this.resolveUrl(targetUrl);
-      if (!options.force && this.vfs.getByOriginalUrl(resolved)) {
-        return this.vfs.getByOriginalUrl(resolved);
+      if (!resolved || resolved.startsWith("blob:") || resolved.startsWith("data:")) {
+        return null;
       }
 
-      const response = await this.fetchRaw(resolved, options.init || {});
-      if (!response.ok) {
-        throw new Error(`Hyperdrive failed to fetch ${resolved} (${response.status})`);
+      if (!options.force) {
+        const cached = this.vfs.getByOriginalUrl(resolved);
+        if (cached) return cached;
       }
 
-      const contentType = response.headers.get("content-type") || "";
-      const buffer = await response.arrayBuffer();
-
-      if (contentType.includes("text/css") || resolved.endsWith(".css")) {
-        const cssText = new TextDecoder().decode(buffer);
-        const rewrittenCss = await this.rewriteCssUrls(cssText, resolved);
-        return this.vfs.put(resolved, new Blob([rewrittenCss], { type: "text/css" }), "text/css");
+      if (this._inFlightAssets.has(resolved)) {
+        return this._inFlightAssets.get(resolved);
       }
 
-      return this.vfs.put(resolved, new Blob([buffer], { type: contentType }), contentType);
+      const promise = (async () => {
+        try {
+          const response = await this.fetchRaw(resolved, options.init || {});
+          if (!response.ok) {
+            throw new Error(`Hyperdrive failed to fetch ${resolved} (${response.status})`);
+          }
+
+          const contentType = response.headers.get("content-type") || "";
+          const buffer = await response.arrayBuffer();
+
+          if (contentType.includes("text/css") || /\.css(\?|$)/i.test(resolved)) {
+            const cssText = new TextDecoder().decode(buffer);
+            const rewrittenCss = await this.rewriteCssUrls(cssText, resolved);
+            return this.vfs.put(resolved, new Blob([rewrittenCss], { type: "text/css" }), "text/css");
+          }
+
+          if (
+            contentType.includes("javascript") ||
+            contentType.includes("ecmascript") ||
+            /\.m?js(\?|$)/i.test(resolved)
+          ) {
+            const jsText = new TextDecoder().decode(buffer);
+            const rewrittenJs = await this.rewriteScriptCode(jsText, resolved);
+            return this.vfs.put(
+              resolved,
+              new Blob([rewrittenJs], { type: "application/javascript" }),
+              "application/javascript"
+            );
+          }
+
+          return this.vfs.put(resolved, new Blob([buffer], { type: contentType }), contentType);
+        } finally {
+          this._inFlightAssets.delete(resolved);
+        }
+      })();
+
+      this._inFlightAssets.set(resolved, promise);
+      return promise;
+    }
+
+    async rewriteScriptCode(codeText, scriptBaseUrl) {
+      const matches = [...codeText.matchAll(GAME_ASSET_EXT_RE)];
+      if (!matches.length) return codeText;
+
+      const replacements = new Map();
+      for (const match of matches) {
+        const quote = match[1];
+        const relPath = match[2];
+        const query = match[3] || "";
+        const fullLiteral = match[0];
+        if (replacements.has(fullLiteral)) continue;
+
+        const targetAssetUrl = this.resolveUrl(relPath + query, scriptBaseUrl);
+        try {
+          const entry = await this.fetchAsset(targetAssetUrl);
+          if (entry?.objectUrl) {
+            replacements.set(fullLiteral, `${quote}${entry.objectUrl}${quote}`);
+          }
+        } catch (_) {}
+      }
+
+      if (!replacements.size) return codeText;
+
+      return codeText.replace(GAME_ASSET_EXT_RE, (fullLiteral) =>
+        replacements.has(fullLiteral) ? replacements.get(fullLiteral) : fullLiteral
+      );
     }
 
     async rewriteCssUrls(cssText, cssBaseUrl) {
       const urlRegex = /url\(\s*(['"]?)([^'"()]+)\1\s*\)/gi;
       const matches = [...cssText.matchAll(urlRegex)];
-      let output = cssText;
+      if (!matches.length) return cssText;
 
+      const replacements = new Map();
       for (const match of matches) {
         const rawRef = match[2].trim();
         if (!rawRef || rawRef.startsWith("data:") || rawRef.startsWith("blob:")) continue;
+        if (replacements.has(match[0])) continue;
         try {
           const absAssetUrl = this.resolveUrl(rawRef, cssBaseUrl);
           const entry = await this.fetchAsset(absAssetUrl);
-          output = output.replace(match[0], `url("${entry.objectUrl}")`);
-        } catch (_) {
-          // Leave untouched if an individual stylesheet asset cannot be fetched
-        }
+          if (entry?.objectUrl) {
+            replacements.set(match[0], `url("${entry.objectUrl}")`);
+          }
+        } catch (_) {}
       }
-      return output;
+
+      if (!replacements.size) return cssText;
+
+      return cssText.replace(urlRegex, (fullMatch) =>
+        replacements.has(fullMatch) ? replacements.get(fullMatch) : fullMatch
+      );
     }
 
     async rewriteSrcset(srcsetValue, baseUrl) {
@@ -153,9 +231,13 @@
 
       for (const part of parts) {
         const [urlToken, descriptor] = part.split(/\s+/, 2);
+        if (!urlToken || urlToken.startsWith("blob:") || urlToken.startsWith("data:")) {
+          rewritten.push(part);
+          continue;
+        }
         try {
           const entry = await this.fetchAsset(this.resolveUrl(urlToken, baseUrl));
-          rewritten.push(descriptor ? `${entry.objectUrl} ${descriptor}` : entry.objectUrl);
+          rewritten.push(entry?.objectUrl ? (descriptor ? `${entry.objectUrl} ${descriptor}` : entry.objectUrl) : part);
         } catch (_) {
           rewritten.push(part);
         }
@@ -163,53 +245,153 @@
       return rewritten.join(", ");
     }
 
+    buildFrameSrcdoc(frameUrl, rawHtml) {
+      const escapedBase = frameUrl.replace(/"/g, "&quot;");
+      const bridgeScript = `
+        <script>
+          (function() {
+            const parentHd = window.parent && window.parent.hyperdrive;
+            if (!parentHd) return;
+            const frameBase = ${JSON.stringify(frameUrl)};
+            const nativeFetch = window.fetch.bind(window);
+            window.fetch = async (input, init) => {
+              const raw = typeof input === "string" ? input : input.url;
+              if (!raw || raw.startsWith("blob:") || raw.startsWith("data:")) {
+                return nativeFetch(input, init);
+              }
+              const resolved = parentHd.resolveUrl(raw, frameBase);
+              const entry = await parentHd.fetchAsset(resolved, { init });
+              return nativeFetch(entry ? entry.objectUrl : resolved, init);
+            };
+          })();
+        <\/script>
+      `;
+
+      if (/<head[^>]*>/i.test(rawHtml)) {
+        return rawHtml.replace(
+          /<head([^>]*)>/i,
+          `<head$1><base href="${escapedBase}">${bridgeScript}`
+        );
+      }
+      return `<head><base href="${escapedBase}">${bridgeScript}</head>${rawHtml}`;
+    }
+
+    async rewriteIframe(iframeEl, baseUrl = this.baseUrl) {
+      if (!iframeEl || this._rewrittenFrames.has(iframeEl)) return;
+      const rawSrc = iframeEl.getAttribute("src");
+      if (!rawSrc || rawSrc.startsWith("blob:") || rawSrc.startsWith("data:")) return;
+
+      this._rewrittenFrames.add(iframeEl);
+      const resolvedFrameUrl = this.resolveUrl(rawSrc, baseUrl);
+
+      try {
+        const resp = await this.fetchRaw(resolvedFrameUrl);
+        const frameHtml = await resp.text();
+        this.vfs.put(resolvedFrameUrl, new Blob([frameHtml], { type: "text/html" }), "text/html");
+        iframeEl.removeAttribute("src");
+        iframeEl.setAttribute("srcdoc", this.buildFrameSrcdoc(resolvedFrameUrl, frameHtml));
+      } catch (_) {}
+    }
+
     async hydrateDom(root = document, baseUrl = this.baseUrl) {
-      if (!baseUrl) return;
+      if (!baseUrl || this._isHydrating) return;
+      const targetRoot = root && (root.nodeType === Node.ELEMENT_NODE || root === document) ? root : null;
+      if (!targetRoot) return;
+      if (targetRoot !== document && this._hydratedNodes.has(targetRoot)) return;
 
-      // 1. Rewrite inline <style> blocks (background images, custom CSS url() assets)
-      const styles = [...root.querySelectorAll("style")];
-      for (const styleEl of styles) {
-        if (styleEl.textContent && styleEl.textContent.includes("url(")) {
-          styleEl.textContent = await this.rewriteCssUrls(styleEl.textContent, baseUrl);
+      this._isHydrating = true;
+      try {
+        if (targetRoot !== document) {
+          this._hydratedNodes.add(targetRoot);
         }
-      }
 
-      // 2. Rewrite <link rel="stylesheet" | "icon" | "apple-touch-icon">
-      const links = [...root.querySelectorAll("link[href]")];
-      for (const linkEl of links) {
-        const rel = (linkEl.getAttribute("rel") || "").toLowerCase();
-        const absHref = this.resolveUrl(linkEl.getAttribute("href"), baseUrl);
-        if (rel.includes("stylesheet") || rel.includes("icon")) {
-          try {
-            const entry = await this.fetchAsset(absHref);
-            linkEl.setAttribute("href", entry.objectUrl);
-          } catch (_) {}
+        // 1. Inline <style> blocks
+        const styles = [...targetRoot.querySelectorAll("style")];
+        for (const styleEl of styles) {
+          if (this._hydratedNodes.has(styleEl)) continue;
+          this._hydratedNodes.add(styleEl);
+          if (styleEl.textContent && styleEl.textContent.includes("url(")) {
+            styleEl.textContent = await this.rewriteCssUrls(styleEl.textContent, baseUrl);
+          }
         }
-      }
 
-      // 3. Rewrite <img> src and srcset (logos, thumbnails, Apple/Google graphics, game art)
-      const imgs = [...root.querySelectorAll("img")];
-      for (const imgEl of imgs) {
-        const src = imgEl.getAttribute("src");
-        if (src) {
-          try {
-            const entry = await this.fetchAsset(this.resolveUrl(src, baseUrl));
-            imgEl.setAttribute("src", entry.objectUrl);
-          } catch (_) {}
+        // 2. <link rel="stylesheet" | "icon" | "apple-touch-icon">
+        const links = [...targetRoot.querySelectorAll("link[href]")];
+        for (const linkEl of links) {
+          if (this._hydratedNodes.has(linkEl)) continue;
+          this._hydratedNodes.add(linkEl);
+          const href = linkEl.getAttribute("href");
+          if (!href || href.startsWith("blob:") || href.startsWith("data:")) continue;
+          const rel = (linkEl.getAttribute("rel") || "").toLowerCase();
+          if (rel.includes("stylesheet") || rel.includes("icon")) {
+            try {
+              const entry = await this.fetchAsset(this.resolveUrl(href, baseUrl));
+              if (entry?.objectUrl) {
+                linkEl.setAttribute("href", entry.objectUrl);
+              }
+            } catch (_) {}
+          }
         }
-        const srcset = imgEl.getAttribute("srcset");
-        if (srcset) {
-          imgEl.setAttribute("srcset", await this.rewriteSrcset(srcset, baseUrl));
-        }
-      }
 
-      // 4. Rewrite inline style="..." background/image references
-      const styledNodes = [...root.querySelectorAll("[style*='url(']")];
-      for (const node of styledNodes) {
-        const currentStyle = node.getAttribute("style");
-        if (currentStyle) {
-          node.setAttribute("style", await this.rewriteCssUrls(currentStyle, baseUrl));
+        // 3. <img>, <source>, <video>, <audio>
+        const mediaEls = [...targetRoot.querySelectorAll("img, source, video, audio")];
+        for (const el of mediaEls) {
+          if (this._hydratedNodes.has(el)) continue;
+          this._hydratedNodes.add(el);
+
+          const src = el.getAttribute("src");
+          if (src && !src.startsWith("blob:") && !src.startsWith("data:")) {
+            try {
+              const entry = await this.fetchAsset(this.resolveUrl(src, baseUrl));
+              if (entry?.objectUrl) {
+                el.setAttribute("src", entry.objectUrl);
+              }
+            } catch (_) {}
+          }
+
+          const srcset = el.getAttribute("srcset");
+          if (srcset) {
+            el.setAttribute("srcset", await this.rewriteSrcset(srcset, baseUrl));
+          }
         }
+
+        // 4. Inline style="..." url(...)
+        const styledNodes = [...targetRoot.querySelectorAll("[style*='url(']")];
+        for (const node of styledNodes) {
+          if (this._hydratedNodes.has(node)) continue;
+          this._hydratedNodes.add(node);
+          const currentStyle = node.getAttribute("style");
+          if (currentStyle) {
+            node.setAttribute("style", await this.rewriteCssUrls(currentStyle, baseUrl));
+          }
+        }
+
+        // 5. <script> elements
+        const scripts = [...targetRoot.querySelectorAll("script")];
+        for (const scriptEl of scripts) {
+          if (this._rewrittenScripts.has(scriptEl)) continue;
+          this._rewrittenScripts.add(scriptEl);
+
+          const src = scriptEl.getAttribute("src");
+          if (src && !src.startsWith("blob:") && !src.startsWith("data:")) {
+            try {
+              const entry = await this.fetchAsset(this.resolveUrl(src, baseUrl));
+              if (entry?.objectUrl) {
+                scriptEl.setAttribute("src", entry.objectUrl);
+              }
+            } catch (_) {}
+          } else if (scriptEl.textContent && scriptEl.textContent.trim()) {
+            scriptEl.textContent = await this.rewriteScriptCode(scriptEl.textContent, baseUrl);
+          }
+        }
+
+        // 6. <iframe> elements
+        const iframes = [...targetRoot.querySelectorAll("iframe")];
+        for (const frameEl of iframes) {
+          await this.rewriteIframe(frameEl, baseUrl);
+        }
+      } finally {
+        this._isHydrating = false;
       }
     }
 
@@ -222,7 +404,12 @@
       this.vfs.put(absPageUrl, new Blob([html], { type: "text/html" }), "text/html");
 
       if (container) {
-        container.innerHTML = html;
+        this._isHydrating = true;
+        try {
+          container.innerHTML = html;
+        } finally {
+          this._isHydrating = false;
+        }
         await this.hydrateDom(container, absPageUrl);
       }
 
@@ -235,18 +422,26 @@
 
       window.fetch = async (input, init) => {
         const raw = typeof input === "string" ? input : input.url;
+        if (!raw || raw.startsWith("blob:") || raw.startsWith("data:")) {
+          return nativeFetch(input, init);
+        }
         const resolved = self.resolveUrl(raw);
         if (resolved.startsWith(window.location.origin) && !resolved.includes("/__hyperdrive/")) {
           return nativeFetch(input, init);
         }
         const entry = await self.fetchAsset(resolved, { init });
-        return nativeFetch(entry.objectUrl, init);
+        return nativeFetch(entry ? entry.objectUrl : resolved, init);
       };
 
       const observer = new MutationObserver((mutations) => {
+        if (self._isHydrating || !self.baseUrl) return;
         for (const mutation of mutations) {
           for (const node of mutation.addedNodes) {
-            if (node.nodeType === Node.ELEMENT_NODE) {
+            if (node.nodeType !== Node.ELEMENT_NODE) continue;
+            if (self._hydratedNodes.has(node)) continue;
+            if (node.tagName === "IFRAME") {
+              self.rewriteIframe(node, self.baseUrl).catch(() => {});
+            } else {
               self.hydrateDom(node, self.baseUrl).catch(() => {});
             }
           }
