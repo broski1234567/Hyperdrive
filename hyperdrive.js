@@ -56,6 +56,15 @@
         size: f.blob.size
       }));
     }
+
+    clear() {
+      for (const entry of this.files.values()) {
+        if (entry?.objectUrl) {
+          URL.revokeObjectURL(entry.objectUrl);
+        }
+      }
+      this.files.clear();
+    }
   }
 
   class Hyperdrive {
@@ -66,6 +75,7 @@
       this.baseUrl = options.baseUrl || null;
       this.wispSocket = null;
       this.ready = false;
+      this._libcurlReadyPromise = null;
       this._nativeFetch = window.fetch.bind(window);
       this._observer = null;
       this._rewrittenFrames = new WeakSet();
@@ -76,37 +86,72 @@
       this._initWispV2();
     }
 
+    formatError(err) {
+      if (typeof err === "number" && window.libcurl && typeof window.libcurl.get_error_string === "function") {
+        return `${err} (${window.libcurl.get_error_string(err)})`;
+      }
+      return err && err.message ? err.message : String(err);
+    }
+
+    async ensureLibcurlReady() {
+      if (this._libcurlReadyPromise) {
+        return this._libcurlReadyPromise;
+      }
+
+      this._libcurlReadyPromise = (async () => {
+        if (!window.libcurl) {
+          await new Promise((resolve, reject) => {
+            const cleanup = () => {
+              window.removeEventListener("libcurl_load", onLoad);
+              window.removeEventListener("libcurl_abort", onAbort);
+              clearTimeout(timer);
+            };
+            const onLoad = () => {
+              cleanup();
+              resolve();
+            };
+            const onAbort = () => {
+              cleanup();
+              reject(new Error("libcurl_abort event fired while loading libcurl.js"));
+            };
+            const timer = setTimeout(() => {
+              cleanup();
+              resolve();
+            }, 2000);
+
+            window.addEventListener("libcurl_load", onLoad, { once: true });
+            window.addEventListener("libcurl_abort", onAbort, { once: true });
+          });
+        }
+
+        if (window.libcurl && typeof window.libcurl.load_wasm === "function") {
+          await window.libcurl.load_wasm();
+        }
+
+        if (window.libcurl && typeof window.libcurl.set_websocket === "function") {
+          window.libcurl.set_websocket(this.wispUrl, { wisp_version: this.wispVersion });
+        }
+
+        this.ready = true;
+      })().catch((err) => {
+        this._libcurlReadyPromise = null;
+        throw new Error(this.formatError(err));
+      });
+
+      return this._libcurlReadyPromise;
+    }
+
     _initWispV2() {
       try {
         this.wispSocket = new WebSocket(this.wispUrl, ["wisp-v2"]);
         this.wispSocket.binaryType = "arraybuffer";
         this.wispSocket.addEventListener("open", () => {
-          this.ready = true;
           const handshake = new Uint8Array([0x00, 0x00, 0x00, 0x00, 0x02]);
           this.wispSocket.send(handshake.buffer);
         });
-        this.wispSocket.addEventListener("close", () => {
-          this.ready = false;
-        });
-      } catch (_) {
-        this.ready = false;
-      }
+      } catch (_) {}
 
-      if (window.libcurl && typeof window.libcurl.set_websocket === "function") {
-        window.libcurl.set_websocket(this.wispUrl, { wisp_version: this.wispVersion });
-      }
-    }
-
-    _pauseObserver() {
-      if (this._observer) {
-        this._observer.disconnect();
-      }
-    }
-
-    _resumeObserver() {
-      if (this._observer && this._hydrationDepth === 0) {
-        this._observer.observe(document.documentElement, { childList: true, subtree: true });
-      }
+      this.ensureLibcurlReady().catch(() => {});
     }
 
     resolveUrl(input, base = this.baseUrl || window.location.href) {
@@ -124,8 +169,14 @@
 
     async fetchRaw(targetUrl, init = {}) {
       const resolved = this.resolveUrl(targetUrl);
+      await this.ensureLibcurlReady();
+
       if (window.libcurl && typeof window.libcurl.fetch === "function") {
-        return window.libcurl.fetch(resolved, init);
+        try {
+          return await window.libcurl.fetch(resolved, init);
+        } catch (err) {
+          throw new Error(`libcurl.fetch failed for ${resolved}: ${this.formatError(err)}`);
+        }
       }
       return this._nativeFetch(resolved, init);
     }
@@ -307,6 +358,20 @@
       } catch (_) {}
     }
 
+    async loadPageIntoFrame(targetUrl, iframeEl) {
+      if (!iframeEl) return null;
+      const resolvedUrl = this.resolveUrl(targetUrl, window.location.origin);
+      this.baseUrl = resolvedUrl;
+
+      const resp = await this.fetchRaw(resolvedUrl);
+      const html = await resp.text();
+      this.vfs.put(resolvedUrl, new Blob([html], { type: "text/html" }), "text/html");
+
+      iframeEl.removeAttribute("src");
+      iframeEl.srcdoc = this.buildFrameSrcdoc(resolvedUrl, html);
+      return this.vfs.tree();
+    }
+
     async hydrateDom(root = document, baseUrl = this.baseUrl) {
       if (!baseUrl || this._hydrationDepth > 3) return;
       const targetRoot = root && (root.nodeType === Node.ELEMENT_NODE || root === document) ? root : null;
@@ -314,7 +379,7 @@
       if (targetRoot !== document && this._hydratedNodes.has(targetRoot)) return;
 
       this._hydrationDepth += 1;
-      this._pauseObserver();
+      if (this._observer) this._observer.disconnect();
       try {
         if (targetRoot !== document) {
           this._hydratedNodes.add(targetRoot);
@@ -401,7 +466,9 @@
         }
       } finally {
         this._hydrationDepth = Math.max(0, this._hydrationDepth - 1);
-        this._resumeObserver();
+        if (this._observer && this._hydrationDepth === 0) {
+          this._observer.observe(document.documentElement, { childList: true, subtree: true });
+        }
       }
     }
 
@@ -415,14 +482,16 @@
 
       if (container) {
         this._hydrationDepth += 1;
-        this._pauseObserver();
+        if (this._observer) this._observer.disconnect();
         try {
           container.innerHTML = html;
         } finally {
           this._hydrationDepth = Math.max(0, this._hydrationDepth - 1);
         }
         await this.hydrateDom(container, absPageUrl);
-        this._resumeObserver();
+        if (this._observer && this._hydrationDepth === 0) {
+          this._observer.observe(document.documentElement, { childList: true, subtree: true });
+        }
       }
 
       return this.vfs.tree();
@@ -460,7 +529,7 @@
         }
       });
 
-      this._resumeObserver();
+      this._observer.observe(document.documentElement, { childList: true, subtree: true });
     }
   }
 
