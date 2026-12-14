@@ -66,6 +66,15 @@
       border-bottom: 1px solid var(--border);
       display: flex;
       justify-content: space-between;
+      gap: 12px;
+    }
+    #status-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    #transport-text {
+      flex-shrink: 0;
     }
     #viewport {
       flex: 1;
@@ -82,12 +91,12 @@
 <body>
   <div id="topbar">
     <span class="logo">HYDROGEN</span>
-    <button id="back-btn" title="Back">&#8592;</button>
-    <button id="fwd-btn" title="Forward">&#8594;</button>
-    <button id="reload-btn" title="Reload">&#8635;</button>
+    <button id="back-btn" type="button" title="Back">&#8592;</button>
+    <button id="fwd-btn" type="button" title="Forward">&#8594;</button>
+    <button id="reload-btn" type="button" title="Reload">&#8635;</button>
     <input id="omnibox" type="text" placeholder="Search or enter URL..." autocomplete="off" />
     <input id="wisp-box" type="text" value="wss://wisp.mercurywork.shop/" title="Wisp WebSocket Server" />
-    <button id="go-btn" class="primary">Go</button>
+    <button id="go-btn" type="button" class="primary">Go</button>
   </div>
   <div id="status">
     <span id="status-text">Initializing Scramjet + BareMux...</span>
@@ -107,8 +116,29 @@
       const transportText = document.getElementById("transport-text");
       const viewport = document.getElementById("viewport");
 
-      const savedWisp = localStorage.getItem("hydrogen_wisp");
-      if (savedWisp) wispBox.value = savedWisp;
+      // Safe storage wrapper with in-memory fallback for file:// and sandboxed frames
+      const memoryStore = new Map();
+
+      function readPref(key, fallback = "") {
+        try {
+          const val = window.localStorage.getItem(key);
+          return val !== null ? val : fallback;
+        } catch (_) {
+          return memoryStore.has(key) ? memoryStore.get(key) : fallback;
+        }
+      }
+
+      function writePref(key, value) {
+        memoryStore.set(key, value);
+        try {
+          window.localStorage.setItem(key, value);
+        } catch (_) {
+          // Ignore quota or SecurityError in opaque/sandboxed origins
+        }
+      }
+
+      let activeWisp = readPref("hydrogen_wisp", DEFAULT_WISP) || DEFAULT_WISP;
+      wispBox.value = activeWisp;
 
       function formatInput(raw) {
         const val = raw.trim();
@@ -118,23 +148,32 @@
         return "https://duckduckgo.com/?q=" + encodeURIComponent(val);
       }
 
-      // Initialize BareMux connection to Wisp
+      // Blob-wrap remote worker so cross-origin Worker() succeeds inside srcdoc
+      function createBlobWorkerUrl(scriptUrl) {
+        const code = `importScripts(${JSON.stringify(scriptUrl)});`;
+        const blob = new Blob([code], { type: "application/javascript" });
+        return URL.createObjectURL(blob);
+      }
+
+      const workerUrl = createBlobWorkerUrl(BARE_WORKER);
       let connection = null;
+
       async function connectWisp(wispUrl) {
-        localStorage.setItem("hydrogen_wisp", wispUrl);
-        transportText.textContent = "Wisp: " + wispUrl;
+        activeWisp = (wispUrl || "").trim() || DEFAULT_WISP;
+        writePref("hydrogen_wisp", activeWisp);
+        transportText.textContent = "Wisp: " + activeWisp;
+
         if (window.BareMux) {
-          connection = new BareMux.BareMuxConnection(BARE_WORKER);
-          await connection.setTransport(EPOXY_MODULE, [{ wisp: wispUrl }]);
+          connection = new BareMux.BareMuxConnection(workerUrl);
+          await connection.setTransport(EPOXY_MODULE, [{ wisp: activeWisp }]);
         }
       }
 
-      // Initialize Scramjet Controller
       let scramjet = null;
       let frame = null;
 
       try {
-        await connectWisp(wispBox.value.trim() || DEFAULT_WISP);
+        await connectWisp(activeWisp);
 
         if (window.$scramjetLoadController) {
           const { ScramjetController } = $scramjetLoadController();
@@ -149,7 +188,7 @@
           frame = scramjet.createFrame(viewport);
           statusText.textContent = "Ready";
         } else {
-          statusText.textContent = "Scramjet controller loaded; check CDN version tags if API differs.";
+          statusText.textContent = "Scramjet controller global not found; check CDN bundle version.";
         }
       } catch (err) {
         statusText.textContent = "Init note: " + err.message;
@@ -160,9 +199,14 @@
         if (!target) return;
         omnibox.value = target;
 
-        const activeWisp = wispBox.value.trim() || DEFAULT_WISP;
-        if (activeWisp !== localStorage.getItem("hydrogen_wisp")) {
-          await connectWisp(activeWisp);
+        const requestedWisp = wispBox.value.trim() || DEFAULT_WISP;
+        if (requestedWisp !== activeWisp) {
+          try {
+            await connectWisp(requestedWisp);
+          } catch (err) {
+            statusText.textContent = "Wisp error: " + err.message;
+            return;
+          }
         }
 
         statusText.textContent = "Loading " + target + "...";
@@ -180,7 +224,14 @@
       omnibox.addEventListener("keydown", (e) => {
         if (e.key === "Enter") navigate(omnibox.value);
       });
-      wispBox.addEventListener("change", () => connectWisp(wispBox.value.trim() || DEFAULT_WISP));
+      wispBox.addEventListener("change", async () => {
+        try {
+          await connectWisp(wispBox.value);
+          statusText.textContent = "Updated Wisp endpoint.";
+        } catch (err) {
+          statusText.textContent = "Wisp error: " + err.message;
+        }
+      });
       document.getElementById("back-btn").addEventListener("click", () => {
         try { viewport.contentWindow.history.back(); } catch (_) {}
       });
