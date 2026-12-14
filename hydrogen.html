@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Hydrogen</title>
+  <!-- hydrogen-root -->
+  <style>
+    :root {
+      --bg: #0b0f17;
+      --bar: #131926;
+      --border: #243044;
+      --text: #e6edf3;
+      --muted: #8b949e;
+      --accent: #38bdf8;
+    }
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      height: 100%;
+      background: var(--bg);
+      color: var(--text);
+      font-family: system-ui, -apple-system, sans-serif;
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+    }
+    #topbar {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--bar);
+      border-bottom: 1px solid var(--border);
+    }
+    .logo {
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      font-size: 14px;
+      user-select: none;
+    }
+    button, input {
+      background: var(--bg);
+      color: var(--text);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
+    }
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.primary {
+      background: var(--accent);
+      color: #041019;
+      border-color: var(--accent);
+      font-weight: 700;
+    }
+    #omnibox { flex: 1; min-width: 140px; }
+    #wisp-box { width: 235px; }
+    #status {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 12px;
+      background: #0e1420;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      justify-content: space-between;
+    }
+    #viewport {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #fff;
+    }
+  </style>
+
+  <!-- Scramjet + Bare-Mux from public jsDelivr npm CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.7/dist/index.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.all.js"></script>
+</head>
+<body>
+  <div id="topbar">
+    <span class="logo">HYDROGEN</span>
+    <button id="back-btn" title="Back">&#8592;</button>
+    <button id="fwd-btn" title="Forward">&#8594;</button>
+    <button id="reload-btn" title="Reload">&#8635;</button>
+    <input id="omnibox" type="text" placeholder="Search or enter URL..." autocomplete="off" />
+    <input id="wisp-box" type="text" value="wss://wisp.mercurywork.shop/" title="Wisp WebSocket Server" />
+    <button id="go-btn" class="primary">Go</button>
+  </div>
+  <div id="status">
+    <span id="status-text">Initializing Scramjet + BareMux...</span>
+    <span id="transport-text">Wisp: wss://wisp.mercurywork.shop/</span>
+  </div>
+  <iframe id="viewport"></iframe>
+
+  <script>
+    (async () => {
+      const DEFAULT_WISP = "wss://wisp.mercurywork.shop/";
+      const EPOXY_MODULE = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.27/dist/index.mjs";
+      const BARE_WORKER = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.7/dist/worker.js";
+
+      const omnibox = document.getElementById("omnibox");
+      const wispBox = document.getElementById("wisp-box");
+      const statusText = document.getElementById("status-text");
+      const transportText = document.getElementById("transport-text");
+      const viewport = document.getElementById("viewport");
+
+      const savedWisp = localStorage.getItem("hydrogen_wisp");
+      if (savedWisp) wispBox.value = savedWisp;
+
+      function formatInput(raw) {
+        const val = raw.trim();
+        if (!val) return "";
+        if (/^https?:\/\//i.test(val)) return val;
+        if (val.includes(".") && !val.includes(" ")) return "https://" + val;
+        return "https://duckduckgo.com/?q=" + encodeURIComponent(val);
+      }
+
+      // Initialize BareMux connection to Wisp
+      let connection = null;
+      async function connectWisp(wispUrl) {
+        localStorage.setItem("hydrogen_wisp", wispUrl);
+        transportText.textContent = "Wisp: " + wispUrl;
+        if (window.BareMux) {
+          connection = new BareMux.BareMuxConnection(BARE_WORKER);
+          await connection.setTransport(EPOXY_MODULE, [{ wisp: wispUrl }]);
+        }
+      }
+
+      // Initialize Scramjet Controller
+      let scramjet = null;
+      let frame = null;
+
+      try {
+        await connectWisp(wispBox.value.trim() || DEFAULT_WISP);
+
+        if (window.$scramjetLoadController) {
+          const { ScramjetController } = $scramjetLoadController();
+          scramjet = new ScramjetController({
+            files: {
+              wasm: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.wasm.wasm",
+              all: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.all.js",
+              sync: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.sync.js"
+            }
+          });
+          await scramjet.init();
+          frame = scramjet.createFrame(viewport);
+          statusText.textContent = "Ready";
+        } else {
+          statusText.textContent = "Scramjet controller loaded; check CDN version tags if API differs.";
+        }
+      } catch (err) {
+        statusText.textContent = "Init note: " + err.message;
+      }
+
+      async function navigate(raw) {
+        const target = formatInput(raw);
+        if (!target) return;
+        omnibox.value = target;
+
+        const activeWisp = wispBox.value.trim() || DEFAULT_WISP;
+        if (activeWisp !== localStorage.getItem("hydrogen_wisp")) {
+          await connectWisp(activeWisp);
+        }
+
+        statusText.textContent = "Loading " + target + "...";
+        if (frame && typeof frame.go === "function") {
+          frame.go(target);
+        } else if (scramjet && typeof scramjet.encodeUrl === "function") {
+          viewport.src = scramjet.encodeUrl(target);
+        } else {
+          viewport.src = target;
+        }
+        statusText.textContent = "Connected via " + activeWisp;
+      }
+
+      document.getElementById("go-btn").addEventListener("click", () => navigate(omnibox.value));
+      omnibox.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") navigate(omnibox.value);
+      });
+      wispBox.addEventListener("change", () => connectWisp(wispBox.value.trim() || DEFAULT_WISP));
+      document.getElementById("back-btn").addEventListener("click", () => {
+        try { viewport.contentWindow.history.back(); } catch (_) {}
+      });
+      document.getElementById("fwd-btn").addEventListener("click", () => {
+        try { viewport.contentWindow.history.forward(); } catch (_) {}
+      });
+      document.getElementById("reload-btn").addEventListener("click", () => {
+        try { viewport.contentWindow.location.reload(); } catch (_) {}
+      });
+    })();
+  </script>
+</body>
+</html>
