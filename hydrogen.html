@@ -3,771 +3,906 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width,initial-scale=1" />
-  <title>Hydrogen Home</title>
+  <title>Hydrogen</title>
+  <!-- hydrogen-root -->
   <style>
     :root {
-      --bg: #070b14;
-      --surface: rgba(15, 23, 42, 0.78);
-      --surface-solid: #0f172a;
-      --border: rgba(148, 163, 184, 0.2);
-      --text: #f1f5f9;
-      --muted: #94a3b8;
+      --bg: #0b0f17;
+      --bar: #131926;
+      --border: #243044;
+      --text: #e6edf3;
+      --muted: #8b949e;
       --accent: #38bdf8;
-      --accent-glow: rgba(56, 189, 248, 0.28);
     }
-
     * { box-sizing: border-box; }
-
     html, body {
       margin: 0;
-      width: 100%;
       height: 100%;
-      overflow: hidden;
       background: var(--bg);
       color: var(--text);
       font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-    }
-
-    #bg-canvas {
-      position: fixed;
-      inset: 0;
-      width: 100%;
-      height: 100%;
-      z-index: 0;
-      display: block;
-    }
-
-    .top-bar {
-      position: relative;
-      z-index: 2;
-      display: flex;
-      justify-content: flex-end;
-      align-items: center;
-      padding: 16px 22px;
-      gap: 10px;
-    }
-
-    .icon-btn {
-      display: inline-flex;
-      align-items: center;
-      gap: 7px;
-      background: var(--surface);
-      backdrop-filter: blur(12px);
-      -webkit-backdrop-filter: blur(12px);
-      color: var(--text);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 8px 14px;
-      font-size: 13px;
-      font-weight: 500;
-      cursor: pointer;
-      transition: border-color 0.2s, transform 0.15s, background 0.2s;
-    }
-
-    .icon-btn:hover {
-      border-color: var(--accent);
-      transform: translateY(-1px);
-    }
-
-    .home-main {
-      position: relative;
-      z-index: 2;
-      height: calc(100% - 70px);
       display: flex;
       flex-direction: column;
-      align-items: center;
-      justify-content: center;
-      padding: 0 20px 8vh;
-      text-align: center;
+      overflow: hidden;
     }
-
-    .brand-title {
-      font-size: clamp(2.4rem, 6vw, 4.2rem);
-      font-weight: 800;
-      letter-spacing: -0.03em;
-      margin: 0 0 8px;
-      background: linear-gradient(135deg, #ffffff 10%, var(--accent) 95%);
-      -webkit-background-clip: text;
-      -webkit-text-fill-color: transparent;
-      user-select: none;
-    }
-
-    .brand-sub {
-      margin: 0 0 28px;
-      font-size: 14px;
-      color: var(--muted);
-    }
-
-    .search-form {
-      width: 100%;
-      max-width: 620px;
+    #topbar {
       display: flex;
       align-items: center;
-      gap: 10px;
-      background: var(--surface);
-      backdrop-filter: blur(16px);
-      -webkit-backdrop-filter: blur(16px);
-      border: 1px solid var(--border);
-      border-radius: 999px;
-      padding: 8px 10px 8px 20px;
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
-      transition: border-color 0.2s, box-shadow 0.2s;
+      gap: 8px;
+      padding: 8px 12px;
+      background: var(--bar);
+      border-bottom: 1px solid var(--border);
+      z-index: 5;
     }
-
-    .search-form:focus-within {
-      border-color: var(--accent);
-      box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45), 0 0 0 4px var(--accent-glow);
+    .logo {
+      font-weight: 800;
+      letter-spacing: 0.06em;
+      color: var(--accent);
+      font-size: 14px;
+      user-select: none;
+      margin-right: 2px;
     }
-
-    #search-input {
-      flex: 1;
-      background: transparent;
-      border: none;
-      outline: none;
+    button, input {
+      background: var(--bg);
       color: var(--text);
-      font-size: 16px;
-      min-width: 0;
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      padding: 6px 10px;
+      font-size: 13px;
     }
-
-    #search-input::placeholder {
-      color: var(--muted);
-    }
-
-    .search-submit {
+    button { cursor: pointer; }
+    button:hover { border-color: var(--accent); }
+    button.primary {
       background: var(--accent);
       color: #041019;
-      border: none;
-      border-radius: 999px;
-      padding: 10px 20px;
-      font-size: 14px;
-      font-weight: 700;
-      cursor: pointer;
-      transition: filter 0.15s, transform 0.15s;
-    }
-
-    .search-submit:hover {
-      filter: brightness(1.08);
-      transform: scale(1.02);
-    }
-
-    .quick-pills {
-      display: flex;
-      flex-wrap: wrap;
-      justify-content: center;
-      gap: 8px;
-      margin-top: 18px;
-      max-width: 620px;
-    }
-
-    .pill {
-      background: var(--surface);
-      backdrop-filter: blur(10px);
-      -webkit-backdrop-filter: blur(10px);
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 999px;
-      padding: 6px 13px;
-      font-size: 12px;
-      cursor: pointer;
-      transition: color 0.15s, border-color 0.15s;
-    }
-
-    .pill:hover {
-      color: var(--text);
       border-color: var(--accent);
+      font-weight: 700;
     }
-
-    /* Settings Drawer */
-    .drawer-backdrop {
-      position: fixed;
-      inset: 0;
-      z-index: 10;
-      background: rgba(2, 6, 23, 0.55);
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.2s;
-    }
-
-    .drawer-backdrop.open {
-      opacity: 1;
-      pointer-events: auto;
-    }
-
-    .settings-drawer {
-      position: fixed;
-      top: 0;
-      right: 0;
-      z-index: 11;
-      width: min(390px, 100vw);
-      height: 100%;
-      background: var(--surface-solid);
-      border-left: 1px solid var(--border);
-      padding: 22px;
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-      overflow-y: auto;
-      transform: translateX(100%);
-      transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-    }
-
-    .settings-drawer.open {
-      transform: translateX(0);
-    }
-
-    .drawer-header {
-      display: flex;
-      justify-content: space-between;
-      align-items: center;
+    #omnibox { flex: 1; min-width: 140px; }
+    #wisp-box { width: 235px; }
+    #status {
+      font-size: 12px;
+      color: var(--muted);
+      padding: 4px 12px;
+      background: #0e1420;
       border-bottom: 1px solid var(--border);
-      padding-bottom: 14px;
-    }
-
-    .drawer-header h2 {
-      margin: 0;
-      font-size: 18px;
-    }
-
-    .close-btn {
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--text);
-      border-radius: 8px;
-      width: 32px;
-      height: 32px;
-      cursor: pointer;
-      font-size: 16px;
-    }
-
-    .setting-group {
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-
-    .setting-label {
-      font-size: 12px;
-      font-weight: 700;
-      text-transform: uppercase;
-      letter-spacing: 0.06em;
-      color: var(--muted);
-    }
-
-    .bg-grid {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 8px;
-    }
-
-    .bg-option {
-      text-align: left;
-      background: rgba(30, 41, 59, 0.65);
-      border: 1px solid var(--border);
-      border-radius: 10px;
-      padding: 10px 12px;
-      color: var(--text);
-      cursor: pointer;
-      transition: border-color 0.15s, background 0.15s;
-    }
-
-    .bg-option:hover {
-      border-color: var(--accent);
-    }
-
-    .bg-option.active {
-      border-color: var(--accent);
-      background: rgba(56, 189, 248, 0.14);
-    }
-
-    .bg-option strong {
-      display: block;
-      font-size: 13px;
-      margin-bottom: 2px;
-    }
-
-    .bg-option span {
-      display: block;
-      font-size: 11px;
-      color: var(--muted);
-    }
-
-    .accent-row {
-      display: flex;
-      gap: 10px;
-      align-items: center;
-    }
-
-    .swatch {
-      width: 28px;
-      height: 28px;
-      border-radius: 50%;
-      border: 2px solid transparent;
-      cursor: pointer;
-      padding: 0;
-    }
-
-    .swatch.active {
-      border-color: #ffffff;
-      transform: scale(1.1);
-    }
-
-    input[type="range"] {
-      width: 100%;
-      accent-color: var(--accent);
-      cursor: pointer;
-    }
-
-    .range-meta {
       display: flex;
       justify-content: space-between;
-      font-size: 12px;
-      color: var(--muted);
+      gap: 12px;
     }
-
-    .reset-btn {
-      margin-top: auto;
-      background: transparent;
-      border: 1px solid var(--border);
-      color: var(--muted);
-      border-radius: 8px;
-      padding: 10px;
-      font-size: 13px;
-      cursor: pointer;
+    #status-text {
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
     }
-
-    .reset-btn:hover {
-      color: var(--text);
-      border-color: var(--text);
+    #transport-text {
+      flex-shrink: 0;
+    }
+    #viewport {
+      flex: 1;
+      width: 100%;
+      border: 0;
+      background: #070b14;
     }
   </style>
+
+  <!-- Scramjet + Bare-Mux from public jsDelivr npm CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.7/dist/index.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.all.js"></script>
 </head>
 <body>
-  <canvas id="bg-canvas"></canvas>
+  <div id="topbar">
+    <span class="logo">HYDROGEN</span>
+    <button id="home-btn" type="button" title="Home">Home</button>
+    <button id="back-btn" type="button" title="Back">&#8592;</button>
+    <button id="fwd-btn" type="button" title="Forward">&#8594;</button>
+    <button id="reload-btn" type="button" title="Reload">&#8635;</button>
+    <input id="omnibox" type="text" placeholder="Search or enter URL..." autocomplete="off" />
+    <input id="wisp-box" type="text" value="wss://wisp.mercurywork.shop/" title="Wisp WebSocket Server" />
+    <button id="go-btn" type="button" class="primary">Go</button>
+  </div>
+  <div id="status">
+    <span id="status-text">Initializing Scramjet + BareMux...</span>
+    <span id="transport-text">Wisp: wss://wisp.mercurywork.shop/</span>
+  </div>
+  <iframe id="viewport"></iframe>
 
-  <header class="top-bar">
-    <button id="open-settings" class="icon-btn" type="button" aria-label="Open background settings">
-      <span>&#9881;</span>
-      <span>Background Settings</span>
-    </button>
-  </header>
+  <!-- Self-contained search homepage + interactive background settings srcdoc -->
+  <template id="homepage-template">
+    <!doctype html>
+    <html lang="en">
+    <head>
+      <meta charset="utf-8" />
+      <meta name="viewport" content="width=device-width,initial-scale=1" />
+      <title>Hydrogen Home</title>
+      <style>
+        :root {
+          --bg: #070b14;
+          --surface: rgba(15, 23, 42, 0.78);
+          --surface-solid: #0f172a;
+          --border: rgba(148, 163, 184, 0.2);
+          --text: #f1f5f9;
+          --muted: #94a3b8;
+          --accent: #38bdf8;
+          --accent-glow: rgba(56, 189, 248, 0.28);
+        }
+        * { box-sizing: border-box; }
+        html, body {
+          margin: 0;
+          width: 100%;
+          height: 100%;
+          overflow: hidden;
+          background: var(--bg);
+          color: var(--text);
+          font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        }
+        #bg-canvas {
+          position: fixed;
+          inset: 0;
+          width: 100%;
+          height: 100%;
+          z-index: 0;
+          display: block;
+        }
+        .top-bar {
+          position: relative;
+          z-index: 2;
+          display: flex;
+          justify-content: flex-end;
+          align-items: center;
+          padding: 16px 22px;
+          gap: 10px;
+        }
+        .icon-btn {
+          display: inline-flex;
+          align-items: center;
+          gap: 7px;
+          background: var(--surface);
+          backdrop-filter: blur(12px);
+          -webkit-backdrop-filter: blur(12px);
+          color: var(--text);
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          padding: 8px 14px;
+          font-size: 13px;
+          font-weight: 500;
+          cursor: pointer;
+          transition: border-color 0.2s, transform 0.15s;
+        }
+        .icon-btn:hover {
+          border-color: var(--accent);
+          transform: translateY(-1px);
+        }
+        .home-main {
+          position: relative;
+          z-index: 2;
+          height: calc(100% - 70px);
+          display: flex;
+          flex-direction: column;
+          align-items: center;
+          justify-content: center;
+          padding: 0 20px 8vh;
+          text-align: center;
+        }
+        .brand-title {
+          font-size: clamp(2.4rem, 6vw, 4.2rem);
+          font-weight: 800;
+          letter-spacing: -0.03em;
+          margin: 0 0 8px;
+          background: linear-gradient(135deg, #ffffff 10%, var(--accent) 95%);
+          -webkit-background-clip: text;
+          -webkit-text-fill-color: transparent;
+          user-select: none;
+        }
+        .brand-sub {
+          margin: 0 0 28px;
+          font-size: 14px;
+          color: var(--muted);
+        }
+        .search-form {
+          width: 100%;
+          max-width: 620px;
+          display: flex;
+          align-items: center;
+          gap: 10px;
+          background: var(--surface);
+          backdrop-filter: blur(16px);
+          -webkit-backdrop-filter: blur(16px);
+          border: 1px solid var(--border);
+          border-radius: 999px;
+          padding: 8px 10px 8px 20px;
+          box-shadow: 0 18px 45px rgba(0, 0, 0, 0.35);
+          transition: border-color 0.2s, box-shadow 0.2s;
+        }
+        .search-form:focus-within {
+          border-color: var(--accent);
+          box-shadow: 0 18px 45px rgba(0, 0, 0, 0.45), 0 0 0 4px var(--accent-glow);
+        }
+        #search-input {
+          flex: 1;
+          background: transparent;
+          border: none;
+          outline: none;
+          color: var(--text);
+          font-size: 16px;
+          min-width: 0;
+        }
+        #search-input::placeholder { color: var(--muted); }
+        .search-submit {
+          background: var(--accent);
+          color: #041019;
+          border: none;
+          border-radius: 999px;
+          padding: 10px 20px;
+          font-size: 14px;
+          font-weight: 700;
+          cursor: pointer;
+          transition: filter 0.15s, transform 0.15s;
+        }
+        .search-submit:hover {
+          filter: brightness(1.08);
+          transform: scale(1.02);
+        }
+        .quick-pills {
+          display: flex;
+          flex-wrap: wrap;
+          justify-content: center;
+          gap: 8px;
+          margin-top: 18px;
+          max-width: 620px;
+        }
+        .pill {
+          background: var(--surface);
+          backdrop-filter: blur(10px);
+          -webkit-backdrop-filter: blur(10px);
+          border: 1px solid var(--border);
+          color: var(--muted);
+          border-radius: 999px;
+          padding: 6px 13px;
+          font-size: 12px;
+          cursor: pointer;
+          transition: color 0.15s, border-color 0.15s;
+        }
+        .pill:hover {
+          color: var(--text);
+          border-color: var(--accent);
+        }
+        .drawer-backdrop {
+          position: fixed;
+          inset: 0;
+          z-index: 10;
+          background: rgba(2, 6, 23, 0.55);
+          opacity: 0;
+          pointer-events: none;
+          transition: opacity 0.2s;
+        }
+        .drawer-backdrop.open {
+          opacity: 1;
+          pointer-events: auto;
+        }
+        .settings-drawer {
+          position: fixed;
+          top: 0;
+          right: 0;
+          z-index: 11;
+          width: min(390px, 100vw);
+          height: 100%;
+          background: var(--surface-solid);
+          border-left: 1px solid var(--border);
+          padding: 22px;
+          display: flex;
+          flex-direction: column;
+          gap: 20px;
+          overflow-y: auto;
+          transform: translateX(100%);
+          transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1);
+        }
+        .settings-drawer.open { transform: translateX(0); }
+        .drawer-header {
+          display: flex;
+          justify-content: space-between;
+          align-items: center;
+          border-bottom: 1px solid var(--border);
+          padding-bottom: 14px;
+        }
+        .drawer-header h2 { margin: 0; font-size: 18px; }
+        .close-btn {
+          background: transparent;
+          border: 1px solid var(--border);
+          color: var(--text);
+          border-radius: 8px;
+          width: 32px;
+          height: 32px;
+          cursor: pointer;
+          font-size: 16px;
+        }
+        .setting-group { display: flex; flex-direction: column; gap: 10px; }
+        .setting-label {
+          font-size: 12px;
+          font-weight: 700;
+          text-transform: uppercase;
+          letter-spacing: 0.06em;
+          color: var(--muted);
+        }
+        .bg-grid {
+          display: grid;
+          grid-template-columns: 1fr 1fr;
+          gap: 8px;
+        }
+        .bg-option {
+          text-align: left;
+          background: rgba(30, 41, 59, 0.65);
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          padding: 10px 12px;
+          color: var(--text);
+          cursor: pointer;
+          transition: border-color 0.15s, background 0.15s;
+        }
+        .bg-option:hover { border-color: var(--accent); }
+        .bg-option.active {
+          border-color: var(--accent);
+          background: rgba(56, 189, 248, 0.14);
+        }
+        .bg-option strong { display: block; font-size: 13px; margin-bottom: 2px; }
+        .bg-option span { display: block; font-size: 11px; color: var(--muted); }
+        .accent-row { display: flex; gap: 10px; align-items: center; }
+        .swatch {
+          width: 28px;
+          height: 28px;
+          border-radius: 50%;
+          border: 2px solid transparent;
+          cursor: pointer;
+          padding: 0;
+        }
+        .swatch.active { border-color: #ffffff; transform: scale(1.1); }
+        input[type="range"] { width: 100%; accent-color: var(--accent); cursor: pointer; }
+        .range-meta {
+          display: flex;
+          justify-content: space-between;
+          font-size: 12px;
+          color: var(--muted);
+        }
+        .reset-btn {
+          margin-top: auto;
+          background: transparent;
+          border: 1px solid var(--border);
+          color: var(--muted);
+          border-radius: 8px;
+          padding: 10px;
+          font-size: 13px;
+          cursor: pointer;
+        }
+        .reset-btn:hover { color: var(--text); border-color: var(--text); }
+      </style>
+    </head>
+    <body>
+      <canvas id="bg-canvas"></canvas>
 
-  <main class="home-main">
-    <h1 class="brand-title">Hydrogen</h1>
-    <p class="brand-sub">Search the web or enter a URL — move your cursor or click the canvas</p>
-
-    <form id="search-form" class="search-form" autocomplete="off">
-      <input id="search-input" type="text" placeholder="Search DuckDuckGo or type a URL..." autofocus />
-      <button class="search-submit" type="submit">Search</button>
-    </form>
-
-    <div class="quick-pills">
-      <button class="pill" type="button" data-query="https://example.com">example.com</button>
-      <button class="pill" type="button" data-query="weather today">Weather</button>
-      <button class="pill" type="button" data-query="latest space news">Space News</button>
-      <button class="pill" type="button" data-query="MDN Web Docs">MDN Docs</button>
-    </div>
-  </main>
-
-  <div id="drawer-backdrop" class="drawer-backdrop"></div>
-  <aside id="settings-drawer" class="settings-drawer" aria-label="Homepage Settings">
-    <div class="drawer-header">
-      <h2>Homepage Settings</h2>
-      <button id="close-settings" class="close-btn" type="button" aria-label="Close settings">&times;</button>
-    </div>
-
-    <div class="setting-group">
-      <span class="setting-label">Interactive Background</span>
-      <div class="bg-grid" id="bg-options">
-        <button class="bg-option" type="button" data-bg="constellation">
-          <strong>Constellation</strong>
-          <span>Cursor repels &amp; links nodes</span>
+      <header class="top-bar">
+        <button id="open-settings" class="icon-btn" type="button" aria-label="Open background settings">
+          <span>&#9881;</span>
+          <span>Background Settings</span>
         </button>
-        <button class="bg-option" type="button" data-bg="ripples">
-          <strong>Water Ripples</strong>
-          <span>Click or drag to make waves</span>
-        </button>
-        <button class="bg-option" type="button" data-bg="starfield">
-          <strong>Warp Stars</strong>
-          <span>Cursor steers starflight</span>
-        </button>
-        <button class="bg-option" type="button" data-bg="aurora">
-          <strong>Aurora Flow</strong>
-          <span>Reactive light ribbons</span>
-        </button>
-        <button class="bg-option" type="button" data-bg="grid">
-          <strong>Pulse Grid</strong>
-          <span>Tiles glow near pointer</span>
-        </button>
-        <button class="bg-option" type="button" data-bg="none">
-          <strong>Solid Dark</strong>
-          <span>Clean zero-motion backdrop</span>
-        </button>
-      </div>
-    </div>
+      </header>
 
-    <div class="setting-group">
-      <span class="setting-label">Accent Color</span>
-      <div class="accent-row" id="accent-swatches">
-        <button class="swatch" type="button" data-accent="#38bdf8" style="background:#38bdf8" title="Sky"></button>
-        <button class="swatch" type="button" data-accent="#a78bfa" style="background:#a78bfa" title="Violet"></button>
-        <button class="swatch" type="button" data-accent="#34d399" style="background:#34d399" title="Emerald"></button>
-        <button class="swatch" type="button" data-accent="#fb7185" style="background:#fb7185" title="Rose"></button>
-        <button class="swatch" type="button" data-accent="#fbbf24" style="background:#fbbf24" title="Amber"></button>
-      </div>
-    </div>
+      <main class="home-main">
+        <h1 class="brand-title">Hydrogen</h1>
+        <p class="brand-sub">Search the web or enter a URL — move your cursor or click the canvas</p>
 
-    <div class="setting-group">
-      <div class="range-meta">
-        <span class="setting-label">Motion &amp; Density</span>
-        <span id="intensity-val">100%</span>
-      </div>
-      <input id="intensity-slider" type="range" min="25" max="200" step="5" value="100" />
-    </div>
+        <form id="search-form" class="search-form" autocomplete="off">
+          <input id="search-input" type="text" placeholder="Search DuckDuckGo or type a URL..." autofocus />
+          <button class="search-submit" type="submit">Search</button>
+        </form>
 
-    <button id="reset-settings" class="reset-btn" type="button">Reset to Defaults</button>
-  </aside>
+        <div class="quick-pills">
+          <button class="pill" type="button" data-query="https://example.com">example.com</button>
+          <button class="pill" type="button" data-query="weather today">Weather</button>
+          <button class="pill" type="button" data-query="latest space news">Space News</button>
+          <button class="pill" type="button" data-query="MDN Web Docs">MDN Docs</button>
+        </div>
+      </main>
+
+      <div id="drawer-backdrop" class="drawer-backdrop"></div>
+      <aside id="settings-drawer" class="settings-drawer" aria-label="Homepage Settings">
+        <div class="drawer-header">
+          <h2>Homepage Settings</h2>
+          <button id="close-settings" class="close-btn" type="button" aria-label="Close settings">&times;</button>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Interactive Background</span>
+          <div class="bg-grid" id="bg-options">
+            <button class="bg-option" type="button" data-bg="constellation">
+              <strong>Constellation</strong>
+              <span>Cursor repels &amp; links nodes</span>
+            </button>
+            <button class="bg-option" type="button" data-bg="ripples">
+              <strong>Water Ripples</strong>
+              <span>Click or drag to make waves</span>
+            </button>
+            <button class="bg-option" type="button" data-bg="starfield">
+              <strong>Warp Stars</strong>
+              <span>Cursor steers starflight</span>
+            </button>
+            <button class="bg-option" type="button" data-bg="aurora">
+              <strong>Aurora Flow</strong>
+              <span>Reactive light ribbons</span>
+            </button>
+            <button class="bg-option" type="button" data-bg="grid">
+              <strong>Pulse Grid</strong>
+              <span>Tiles glow near pointer</span>
+            </button>
+            <button class="bg-option" type="button" data-bg="none">
+              <strong>Solid Dark</strong>
+              <span>Clean zero-motion backdrop</span>
+            </button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <span class="setting-label">Accent Color</span>
+          <div class="accent-row" id="accent-swatches">
+            <button class="swatch" type="button" data-accent="#38bdf8" style="background:#38bdf8" title="Sky"></button>
+            <button class="swatch" type="button" data-accent="#a78bfa" style="background:#a78bfa" title="Violet"></button>
+            <button class="swatch" type="button" data-accent="#34d399" style="background:#34d399" title="Emerald"></button>
+            <button class="swatch" type="button" data-accent="#fb7185" style="background:#fb7185" title="Rose"></button>
+            <button class="swatch" type="button" data-accent="#fbbf24" style="background:#fbbf24" title="Amber"></button>
+          </div>
+        </div>
+
+        <div class="setting-group">
+          <div class="range-meta">
+            <span class="setting-label">Motion &amp; Density</span>
+            <span id="intensity-val">100%</span>
+          </div>
+          <input id="intensity-slider" type="range" min="25" max="200" step="5" value="100" />
+        </div>
+
+        <button id="reset-settings" class="reset-btn" type="button">Reset to Defaults</button>
+      </aside>
+
+      <script>
+        (() => {
+          const STORAGE_KEY = "hydrogen_home_settings_v1";
+          const DEFAULTS = { bg: "constellation", accent: "#38bdf8", intensity: 100 };
+          const mem = new Map();
+
+          function loadSettings() {
+            try {
+              const raw = window.localStorage.getItem(STORAGE_KEY) ?? mem.get(STORAGE_KEY);
+              return { ...DEFAULTS, ...(raw ? JSON.parse(raw) : {}) };
+            } catch (_) {
+              const raw = mem.get(STORAGE_KEY);
+              return { ...DEFAULTS, ...(raw ? JSON.parse(raw) : {}) };
+            }
+          }
+
+          function saveSettings(cfg) {
+            const str = JSON.stringify(cfg);
+            mem.set(STORAGE_KEY, str);
+            try { window.localStorage.setItem(STORAGE_KEY, str); } catch (_) {}
+          }
+
+          let settings = loadSettings();
+
+          const canvas = document.getElementById("bg-canvas");
+          const ctx = canvas.getContext("2d");
+          const drawer = document.getElementById("settings-drawer");
+          const backdrop = document.getElementById("drawer-backdrop");
+          const openBtn = document.getElementById("open-settings");
+          const closeBtn = document.getElementById("close-settings");
+          const resetBtn = document.getElementById("reset-settings");
+          const slider = document.getElementById("intensity-slider");
+          const intensityVal = document.getElementById("intensity-val");
+          const searchForm = document.getElementById("search-form");
+          const searchInput = document.getElementById("search-input");
+
+          function hexToRgb(hex) {
+            const clean = hex.replace("#", "");
+            const num = parseInt(clean, 16);
+            return { r: (num >> 16) & 255, g: (num >> 8) & 255, b: num & 255 };
+          }
+
+          function applyTheme() {
+            document.documentElement.style.setProperty("--accent", settings.accent);
+            const { r, g, b } = hexToRgb(settings.accent);
+            document.documentElement.style.setProperty("--accent-glow", `rgba(${r}, ${g}, ${b}, 0.28)`);
+            document.querySelectorAll(".bg-option").forEach((el) => {
+              el.classList.toggle("active", el.dataset.bg === settings.bg);
+            });
+            document.querySelectorAll(".swatch").forEach((el) => {
+              el.classList.toggle("active", el.dataset.accent.toLowerCase() === settings.accent.toLowerCase());
+            });
+            slider.value = settings.intensity;
+            intensityVal.textContent = settings.intensity + "%";
+            initScene();
+          }
+
+          function setDrawer(open) {
+            drawer.classList.toggle("open", open);
+            backdrop.classList.toggle("open", open);
+          }
+          openBtn.addEventListener("click", () => setDrawer(true));
+          closeBtn.addEventListener("click", () => setDrawer(false));
+          backdrop.addEventListener("click", () => setDrawer(false));
+
+          document.querySelectorAll(".bg-option").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              settings.bg = btn.dataset.bg;
+              saveSettings(settings);
+              applyTheme();
+            });
+          });
+
+          document.querySelectorAll(".swatch").forEach((btn) => {
+            btn.addEventListener("click", () => {
+              settings.accent = btn.dataset.accent;
+              saveSettings(settings);
+              applyTheme();
+            });
+          });
+
+          slider.addEventListener("input", () => {
+            settings.intensity = Number(slider.value);
+            intensityVal.textContent = settings.intensity + "%";
+            saveSettings(settings);
+            initScene();
+          });
+
+          resetBtn.addEventListener("click", () => {
+            settings = { ...DEFAULTS };
+            saveSettings(settings);
+            applyTheme();
+          });
+
+          function submitSearch(raw) {
+            const q = raw.trim();
+            if (!q) return;
+            window.parent.postMessage({ type: "HYDROGEN_NAVIGATE", query: q }, "*");
+          }
+
+          searchForm.addEventListener("submit", (e) => {
+            e.preventDefault();
+            submitSearch(searchInput.value);
+          });
+
+          document.querySelectorAll(".pill").forEach((pill) => {
+            pill.addEventListener("click", () => {
+              searchInput.value = pill.dataset.query;
+              submitSearch(pill.dataset.query);
+            });
+          });
+
+          let width = 0, height = 0, dpr = 1;
+          const pointer = { x: -9999, y: -9999, active: false };
+          let ripples = [], nodes = [], stars = [], tick = 0;
+
+          function resize() {
+            dpr = Math.min(window.devicePixelRatio || 1, 2);
+            width = window.innerWidth;
+            height = window.innerHeight;
+            canvas.width = Math.floor(width * dpr);
+            canvas.height = Math.floor(height * dpr);
+            ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            initScene();
+          }
+
+          function addRipple(x, y, strength = 1) {
+            ripples.push({ x, y, r: 4, alpha: 0.65 * strength });
+            if (ripples.length > 24) ripples.shift();
+          }
+
+          window.addEventListener("pointermove", (e) => {
+            pointer.x = e.clientX;
+            pointer.y = e.clientY;
+            pointer.active = true;
+            if (settings.bg === "ripples" && Math.random() < 0.35) {
+              addRipple(pointer.x, pointer.y, 0.55);
+            }
+          });
+          window.addEventListener("pointerleave", () => { pointer.active = false; });
+          window.addEventListener("pointerdown", (e) => {
+            if (e.target.closest(".settings-drawer, .icon-btn, .search-form, .pill")) return;
+            addRipple(e.clientX, e.clientY, 1.2);
+          });
+          window.addEventListener("resize", resize);
+
+          function initScene() {
+            const scale = settings.intensity / 100;
+            if (settings.bg === "constellation") {
+              const count = Math.max(20, Math.round(((width * height) / 14000) * scale));
+              nodes = Array.from({ length: count }, () => ({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                vx: (Math.random() - 0.5) * 0.8 * scale,
+                vy: (Math.random() - 0.5) * 0.8 * scale,
+                radius: 1.8 + Math.random() * 2
+              }));
+            } else if (settings.bg === "starfield") {
+              const count = Math.max(40, Math.round(160 * scale));
+              stars = Array.from({ length: count }, () => ({
+                x: (Math.random() - 0.5) * width * 2,
+                y: (Math.random() - 0.5) * height * 2,
+                z: Math.random() * width
+              }));
+            }
+          }
+
+          function render() {
+            tick += 0.016 * (settings.intensity / 100);
+            const { r, g, b } = hexToRgb(settings.accent);
+            ctx.clearRect(0, 0, width, height);
+
+            if (settings.bg === "constellation") {
+              const linkDist = 135;
+              for (let i = 0; i < nodes.length; i++) {
+                const p = nodes[i];
+                if (pointer.active) {
+                  const dx = p.x - pointer.x, dy = p.y - pointer.y, dist = Math.hypot(dx, dy);
+                  if (dist < 130 && dist > 0.1) {
+                    const f = (130 - dist) / 130;
+                    p.vx += (dx / dist) * f * 0.35;
+                    p.vy += (dy / dist) * f * 0.35;
+                  }
+                }
+                p.x += p.vx; p.y += p.vy; p.vx *= 0.985; p.vy *= 0.985;
+                if (p.x < 0 || p.x > width) p.vx *= -1;
+                if (p.y < 0 || p.y > height) p.vy *= -1;
+                ctx.beginPath();
+                ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
+                ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.85)`;
+                ctx.fill();
+                for (let j = i + 1; j < nodes.length; j++) {
+                  const q = nodes[j], d = Math.hypot(p.x - q.x, p.y - q.y);
+                  if (d < linkDist) {
+                    ctx.beginPath();
+                    ctx.moveTo(p.x, p.y);
+                    ctx.lineTo(q.x, q.y);
+                    ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(1 - d / linkDist) * 0.32})`;
+                    ctx.lineWidth = 1;
+                    ctx.stroke();
+                  }
+                }
+              }
+            } else if (settings.bg === "ripples") {
+              for (let i = ripples.length - 1; i >= 0; i--) {
+                const rp = ripples[i];
+                rp.r += 2.6 * (settings.intensity / 100);
+                rp.alpha *= 0.972;
+                ctx.beginPath();
+                ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
+                ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${rp.alpha})`;
+                ctx.lineWidth = 2;
+                ctx.stroke();
+                if (rp.alpha < 0.02) ripples.splice(i, 1);
+              }
+            } else if (settings.bg === "starfield") {
+              const steerX = pointer.active ? ((pointer.x / width) - 0.5) * 6 : 0;
+              const steerY = pointer.active ? ((pointer.y / height) - 0.5) * 6 : 0;
+              const speed = 3.2 * (settings.intensity / 100);
+              for (const st of stars) {
+                st.z -= speed; st.x -= steerX * 1.4; st.y -= steerY * 1.4;
+                if (st.z <= 1) {
+                  st.x = (Math.random() - 0.5) * width * 2;
+                  st.y = (Math.random() - 0.5) * height * 2;
+                  st.z = width;
+                }
+                const k = 280 / st.z, sx = st.x * k + width / 2, sy = st.y * k + height / 2;
+                if (sx >= 0 && sx <= width && sy >= 0 && sy <= height) {
+                  ctx.beginPath();
+                  ctx.arc(sx, sy, Math.max(0.8, (1 - st.z / width) * 3.2), 0, Math.PI * 2);
+                  ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${Math.min(1, (1 - st.z / width) * 1.1)})`;
+                  ctx.fill();
+                }
+              }
+            } else if (settings.bg === "aurora") {
+              const px = pointer.active ? (pointer.x / width - 0.5) * 90 : 0;
+              const py = pointer.active ? (pointer.y / height - 0.5) * 60 : 0;
+              for (let band = 0; band < 3; band++) {
+                const grad = ctx.createLinearGradient(0, height * 0.15, width, height * 0.85);
+                grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.03 + band * 0.02})`);
+                grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${0.18 - band * 0.03})`);
+                grad.addColorStop(1, "rgba(15, 23, 42, 0)");
+                ctx.beginPath();
+                ctx.moveTo(0, height);
+                for (let x = 0; x <= width + 40; x += 40) {
+                  const wave = Math.sin(x * 0.004 + tick * (1.2 + band * 0.3) + band) * 55 + Math.cos(x * 0.009 - tick * 0.8) * 25 + py;
+                  ctx.lineTo(x + px * 0.25, height * (0.45 + band * 0.12) + wave);
+                }
+                ctx.lineTo(width, height);
+                ctx.closePath();
+                ctx.fillStyle = grad;
+                ctx.fill();
+              }
+            } else if (settings.bg === "grid") {
+              const step = 42;
+              for (let gx = 0; gx < width; gx += step) {
+                for (let gy = 0; gy < height; gy += step) {
+                  const cx = gx + step / 2, cy = gy + step / 2;
+                  const dist = pointer.active ? Math.hypot(cx - pointer.x, cy - pointer.y) : 999;
+                  const proximity = Math.max(0, 1 - dist / 180);
+                  const pulse = (Math.sin(tick * 2 + (gx + gy) * 0.01) + 1) * 0.5 * 0.08;
+                  ctx.beginPath();
+                  ctx.arc(cx, cy, 1.5 + proximity * 3.5, 0, Math.PI * 2);
+                  ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${pulse + proximity * 0.45})`;
+                  ctx.fill();
+                }
+              }
+            }
+
+            requestAnimationFrame(render);
+          }
+
+          applyTheme();
+          resize();
+          render();
+        })();
+      </script>
+    </body>
+    </html>
+  </template>
 
   <script>
-    (() => {
-      const STORAGE_KEY = "hydrogen_home_settings_v1";
-      const DEFAULTS = {
-        bg: "constellation",
-        accent: "#38bdf8",
-        intensity: 100
-      };
+    (async () => {
+      const DEFAULT_WISP = "wss://wisp.mercurywork.shop/";
+      const EPOXY_MODULE = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.27/dist/index.mjs";
+      const BARE_WORKER = "https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.7/dist/worker.js";
 
-      // Safe storage wrapper with memory fallback for file:// and sandboxed iframes
-      const mem = new Map();
-      function loadSettings() {
+      const omnibox = document.getElementById("omnibox");
+      const wispBox = document.getElementById("wisp-box");
+      const statusText = document.getElementById("status-text");
+      const transportText = document.getElementById("transport-text");
+      const viewport = document.getElementById("viewport");
+      const homeTemplate = document.getElementById("homepage-template");
+
+      // Safe storage wrapper with in-memory fallback for file:// and sandboxed frames
+      const memoryStore = new Map();
+
+      function readPref(key, fallback = "") {
         try {
-          const raw = window.localStorage.getItem(STORAGE_KEY) ?? mem.get(STORAGE_KEY);
-          return { ...DEFAULTS, ...(raw ? JSON.parse(raw) : {}) };
+          const val = window.localStorage.getItem(key);
+          return val !== null ? val : fallback;
         } catch (_) {
-          const raw = mem.get(STORAGE_KEY);
-          return { ...DEFAULTS, ...(raw ? JSON.parse(raw) : {}) };
+          return memoryStore.has(key) ? memoryStore.get(key) : fallback;
         }
       }
 
-      function saveSettings(cfg) {
-        const str = JSON.stringify(cfg);
-        mem.set(STORAGE_KEY, str);
+      function writePref(key, value) {
+        memoryStore.set(key, value);
         try {
-          window.localStorage.setItem(STORAGE_KEY, str);
+          window.localStorage.setItem(key, value);
         } catch (_) {}
       }
 
-      let settings = loadSettings();
+      let activeWisp = readPref("hydrogen_wisp", DEFAULT_WISP) || DEFAULT_WISP;
+      wispBox.value = activeWisp;
 
-      // DOM references
-      const canvas = document.getElementById("bg-canvas");
-      const ctx = canvas.getContext("2d");
-      const drawer = document.getElementById("settings-drawer");
-      const backdrop = document.getElementById("drawer-backdrop");
-      const openBtn = document.getElementById("open-settings");
-      const closeBtn = document.getElementById("close-settings");
-      const resetBtn = document.getElementById("reset-settings");
-      const slider = document.getElementById("intensity-slider");
-      const intensityVal = document.getElementById("intensity-val");
-      const searchForm = document.getElementById("search-form");
-      const searchInput = document.getElementById("search-input");
-
-      function hexToRgb(hex) {
-        const clean = hex.replace("#", "");
-        const num = parseInt(clean, 16);
-        return {
-          r: (num >> 16) & 255,
-          g: (num >> 8) & 255,
-          b: num & 255
-        };
+      function loadHomepage() {
+        omnibox.value = "";
+        viewport.removeAttribute("src");
+        viewport.srcdoc = homeTemplate.innerHTML;
+        statusText.textContent = "Home";
       }
 
-      function applyTheme() {
-        document.documentElement.style.setProperty("--accent", settings.accent);
-        const { r, g, b } = hexToRgb(settings.accent);
-        document.documentElement.style.setProperty("--accent-glow", `rgba(${r}, ${g}, ${b}, 0.28)`);
+      window.addEventListener("message", (event) => {
+        const data = event.data;
+        if (!data || data.type !== "HYDROGEN_NAVIGATE") return;
+        omnibox.value = data.query || "";
+        navigate(data.query || "");
+      });
 
-        document.querySelectorAll(".bg-option").forEach((el) => {
-          el.classList.toggle("active", el.dataset.bg === settings.bg);
-        });
-        document.querySelectorAll(".swatch").forEach((el) => {
-          el.classList.toggle("active", el.dataset.accent.toLowerCase() === settings.accent.toLowerCase());
-        });
-        slider.value = settings.intensity;
-        intensityVal.textContent = settings.intensity + "%";
-        initScene();
+      function formatInput(raw) {
+        const val = raw.trim();
+        if (!val) return "";
+        if (/^https?:\/\//i.test(val)) return val;
+        if (val.includes(".") && !val.includes(" ")) return "https://" + val;
+        return "https://duckduckgo.com/?q=" + encodeURIComponent(val);
       }
 
-      // Drawer open/close
-      function setDrawer(open) {
-        drawer.classList.toggle("open", open);
-        backdrop.classList.toggle("open", open);
+      function createBlobWorkerUrl(scriptUrl) {
+        const code = `importScripts(${JSON.stringify(scriptUrl)});`;
+        const blob = new Blob([code], { type: "application/javascript" });
+        return URL.createObjectURL(blob);
       }
-      openBtn.addEventListener("click", () => setDrawer(true));
-      closeBtn.addEventListener("click", () => setDrawer(false));
-      backdrop.addEventListener("click", () => setDrawer(false));
 
-      document.querySelectorAll(".bg-option").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          settings.bg = btn.dataset.bg;
-          saveSettings(settings);
-          applyTheme();
-        });
-      });
+      const workerUrl = createBlobWorkerUrl(BARE_WORKER);
+      let connection = null;
 
-      document.querySelectorAll(".swatch").forEach((btn) => {
-        btn.addEventListener("click", () => {
-          settings.accent = btn.dataset.accent;
-          saveSettings(settings);
-          applyTheme();
-        });
-      });
+      async function connectWisp(wispUrl) {
+        activeWisp = (wispUrl || "").trim() || DEFAULT_WISP;
+        writePref("hydrogen_wisp", activeWisp);
+        transportText.textContent = "Wisp: " + activeWisp;
 
-      slider.addEventListener("input", () => {
-        settings.intensity = Number(slider.value);
-        intensityVal.textContent = settings.intensity + "%";
-        saveSettings(settings);
-        initScene();
-      });
-
-      resetBtn.addEventListener("click", () => {
-        settings = { ...DEFAULTS };
-        saveSettings(settings);
-        applyTheme();
-      });
-
-      // Search submission (exposes optional window.onHydrogenSearch hook for proxy integration)
-      function runQuery(raw) {
-        const q = raw.trim();
-        if (!q) return;
-        let target = q;
-        if (!/^https?:\/\//i.test(q)) {
-          target = (q.includes(".") && !q.includes(" "))
-            ? "https://" + q
-            : "https://duckduckgo.com/?q=" + encodeURIComponent(q);
+        if (window.BareMux) {
+          connection = new BareMux.BareMuxConnection(workerUrl);
+          await connection.setTransport(EPOXY_MODULE, [{ wisp: activeWisp }]);
         }
-        if (typeof window.onHydrogenSearch === "function") {
-          window.onHydrogenSearch(target);
+      }
+
+      let scramjet = null;
+      let frame = null;
+
+      try {
+        await connectWisp(activeWisp);
+
+        if (window.$scramjetLoadController) {
+          const { ScramjetController } = $scramjetLoadController();
+          scramjet = new ScramjetController({
+            files: {
+              wasm: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.wasm.wasm",
+              all: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.all.js",
+              sync: "https://cdn.jsdelivr.net/npm/@mercuryworkshop/scramjet@2.0.0-alpha/dist/scramjet.sync.js"
+            }
+          });
+          await scramjet.init();
+          frame = scramjet.createFrame(viewport);
+          statusText.textContent = "Ready";
         } else {
-          window.location.href = target;
+          statusText.textContent = "Scramjet controller global not found; check CDN bundle version.";
         }
+      } catch (err) {
+        statusText.textContent = "Init note: " + err.message;
       }
 
-      searchForm.addEventListener("submit", (e) => {
-        e.preventDefault();
-        runQuery(searchInput.value);
+      // Render homepage inside #viewport after controller setup
+      loadHomepage();
+
+      async function navigate(raw) {
+        const target = formatInput(raw);
+        if (!target) return;
+        omnibox.value = target;
+
+        const requestedWisp = wispBox.value.trim() || DEFAULT_WISP;
+        if (requestedWisp !== activeWisp) {
+          try {
+            await connectWisp(requestedWisp);
+          } catch (err) {
+            statusText.textContent = "Wisp error: " + err.message;
+            return;
+          }
+        }
+
+        // Clear srcdoc before loading an external/proxied URL into #viewport
+        viewport.removeAttribute("srcdoc");
+        statusText.textContent = "Loading " + target + "...";
+
+        if (frame && typeof frame.go === "function") {
+          frame.go(target);
+        } else if (scramjet && typeof scramjet.encodeUrl === "function") {
+          viewport.src = scramjet.encodeUrl(target);
+        } else {
+          viewport.src = target;
+        }
+        statusText.textContent = "Connected via " + activeWisp;
+      }
+
+      document.getElementById("home-btn").addEventListener("click", loadHomepage);
+      document.getElementById("go-btn").addEventListener("click", () => navigate(omnibox.value));
+      omnibox.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") navigate(omnibox.value);
       });
-
-      document.querySelectorAll(".pill").forEach((pill) => {
-        pill.addEventListener("click", () => {
-          searchInput.value = pill.dataset.query;
-          runQuery(pill.dataset.query);
-        });
-      });
-
-      // Pointer & ripple state
-      let width = 0, height = 0, dpr = 1;
-      const pointer = { x: -9999, y: -9999, active: false };
-      let ripples = [];
-      let nodes = [];
-      let stars = [];
-      let tick = 0;
-
-      function resize() {
-        dpr = Math.min(window.devicePixelRatio || 1, 2);
-        width = window.innerWidth;
-        height = window.innerHeight;
-        canvas.width = Math.floor(width * dpr);
-        canvas.height = Math.floor(height * dpr);
-        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-        initScene();
-      }
-
-      function addRipple(x, y, strength = 1) {
-        ripples.push({ x, y, r: 4, alpha: 0.65 * strength, strength });
-        if (ripples.length > 24) ripples.shift();
-      }
-
-      window.addEventListener("pointermove", (e) => {
-        pointer.x = e.clientX;
-        pointer.y = e.clientY;
-        pointer.active = true;
-        if (settings.bg === "ripples" && Math.random() < 0.35) {
-          addRipple(pointer.x, pointer.y, 0.55);
+      wispBox.addEventListener("change", async () => {
+        try {
+          await connectWisp(wispBox.value);
+          statusText.textContent = "Updated Wisp endpoint.";
+        } catch (err) {
+          statusText.textContent = "Wisp error: " + err.message;
         }
       });
-
-      window.addEventListener("pointerleave", () => {
-        pointer.active = false;
+      document.getElementById("back-btn").addEventListener("click", () => {
+        try { viewport.contentWindow.history.back(); } catch (_) {}
       });
-
-      window.addEventListener("pointerdown", (e) => {
-        if (e.target.closest(".settings-drawer, .icon-btn, .search-form, .pill")) return;
-        addRipple(e.clientX, e.clientY, 1.2);
+      document.getElementById("fwd-btn").addEventListener("click", () => {
+        try { viewport.contentWindow.history.forward(); } catch (_) {}
       });
-
-      window.addEventListener("resize", resize);
-
-      function initScene() {
-        const scale = settings.intensity / 100;
-        if (settings.bg === "constellation") {
-          const count = Math.max(20, Math.round(((width * height) / 14000) * scale));
-          nodes = Array.from({ length: count }, () => ({
-            x: Math.random() * width,
-            y: Math.random() * height,
-            vx: (Math.random() - 0.5) * 0.8 * scale,
-            vy: (Math.random() - 0.5) * 0.8 * scale,
-            radius: 1.8 + Math.random() * 2
-          }));
-        } else if (settings.bg === "starfield") {
-          const count = Math.max(40, Math.round(160 * scale));
-          stars = Array.from({ length: count }, () => ({
-            x: (Math.random() - 0.5) * width * 2,
-            y: (Math.random() - 0.5) * height * 2,
-            z: Math.random() * width
-          }));
-        }
-      }
-
-      function render() {
-        tick += 0.016 * (settings.intensity / 100);
-        const { r, g, b } = hexToRgb(settings.accent);
-
-        ctx.clearRect(0, 0, width, height);
-
-        if (settings.bg === "none") {
-          requestAnimationFrame(render);
+      document.getElementById("reload-btn").addEventListener("click", () => {
+        if (!viewport.getAttribute("src") && viewport.srcdoc) {
+          loadHomepage();
           return;
         }
-
-        if (settings.bg === "constellation") {
-          const linkDist = 135;
-          for (let i = 0; i < nodes.length; i++) {
-            const p = nodes[i];
-            if (pointer.active) {
-              const dx = p.x - pointer.x;
-              const dy = p.y - pointer.y;
-              const dist = Math.hypot(dx, dy);
-              if (dist < 130 && dist > 0.1) {
-                const force = (130 - dist) / 130;
-                p.vx += (dx / dist) * force * 0.35;
-                p.vy += (dy / dist) * force * 0.35;
-              }
-            }
-            p.x += p.vx;
-            p.y += p.vy;
-            p.vx *= 0.985;
-            p.vy *= 0.985;
-
-            if (p.x < 0 || p.x > width) p.vx *= -1;
-            if (p.y < 0 || p.y > height) p.vy *= -1;
-
-            ctx.beginPath();
-            ctx.arc(p.x, p.y, p.radius, 0, Math.PI * 2);
-            ctx.fillStyle = `rgba(${r}, ${g}, ${b}, 0.85)`;
-            ctx.fill();
-
-            for (let j = i + 1; j < nodes.length; j++) {
-              const q = nodes[j];
-              const d = Math.hypot(p.x - q.x, p.y - q.y);
-              if (d < linkDist) {
-                ctx.beginPath();
-                ctx.moveTo(p.x, p.y);
-                ctx.lineTo(q.x, q.y);
-                ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${(1 - d / linkDist) * 0.32})`;
-                ctx.lineWidth = 1;
-                ctx.stroke();
-              }
-            }
-          }
-        } else if (settings.bg === "ripples") {
-          for (let i = ripples.length - 1; i >= 0; i--) {
-            const rp = ripples[i];
-            rp.r += 2.6 * (settings.intensity / 100);
-            rp.alpha *= 0.972;
-            ctx.beginPath();
-            ctx.arc(rp.x, rp.y, rp.r, 0, Math.PI * 2);
-            ctx.strokeStyle = `rgba(${r}, ${g}, ${b}, ${rp.alpha})`;
-            ctx.lineWidth = 2;
-            ctx.stroke();
-            if (rp.alpha < 0.02) ripples.splice(i, 1);
-          }
-        } else if (settings.bg === "starfield") {
-          const steerX = pointer.active ? ((pointer.x / width) - 0.5) * 6 : 0;
-          const steerY = pointer.active ? ((pointer.y / height) - 0.5) * 6 : 0;
-          const speed = 3.2 * (settings.intensity / 100);
-
-          for (const st of stars) {
-            st.z -= speed;
-            st.x -= steerX * 1.4;
-            st.y -= steerY * 1.4;
-            if (st.z <= 1) {
-              st.x = (Math.random() - 0.5) * width * 2;
-              st.y = (Math.random() - 0.5) * height * 2;
-              st.z = width;
-            }
-            const k = 280 / st.z;
-            const sx = st.x * k + width / 2;
-            const sy = st.y * k + height / 2;
-            if (sx >= 0 && sx <= width && sy >= 0 && sy <= height) {
-              const size = Math.max(0.8, (1 - st.z / width) * 3.2);
-              const alpha = Math.min(1, (1 - st.z / width) * 1.1);
-              ctx.beginPath();
-              ctx.arc(sx, sy, size, 0, Math.PI * 2);
-              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-              ctx.fill();
-            }
-          }
-        } else if (settings.bg === "aurora") {
-          const px = pointer.active ? (pointer.x / width - 0.5) * 90 : 0;
-          const py = pointer.active ? (pointer.y / height - 0.5) * 60 : 0;
-
-          for (let band = 0; band < 3; band++) {
-            const grad = ctx.createLinearGradient(0, height * 0.15, width, height * 0.85);
-            grad.addColorStop(0, `rgba(${r}, ${g}, ${b}, ${0.03 + band * 0.02})`);
-            grad.addColorStop(0.5, `rgba(${r}, ${g}, ${b}, ${0.18 - band * 0.03})`);
-            grad.addColorStop(1, "rgba(15, 23, 42, 0)");
-
-            ctx.beginPath();
-            ctx.moveTo(0, height);
-            for (let x = 0; x <= width + 40; x += 40) {
-              const wave =
-                Math.sin(x * 0.004 + tick * (1.2 + band * 0.3) + band) * 55 +
-                Math.cos(x * 0.009 - tick * 0.8) * 25 +
-                py;
-              const y = height * (0.45 + band * 0.12) + wave;
-              ctx.lineTo(x + px * 0.25, y);
-            }
-            ctx.lineTo(width, height);
-            ctx.closePath();
-            ctx.fillStyle = grad;
-            ctx.fill();
-          }
-        } else if (settings.bg === "grid") {
-          const step = 42;
-          for (let gx = 0; gx < width; gx += step) {
-            for (let gy = 0; gy < height; gy += step) {
-              const cx = gx + step / 2;
-              const cy = gy + step / 2;
-              const dist = pointer.active ? Math.hypot(cx - pointer.x, cy - pointer.y) : 999;
-              const proximity = Math.max(0, 1 - dist / 180);
-              const pulse = (Math.sin(tick * 2 + (gx + gy) * 0.01) + 1) * 0.5 * 0.08;
-              const alpha = pulse + proximity * 0.45;
-              const dotSize = 1.5 + proximity * 3.5;
-
-              ctx.beginPath();
-              ctx.arc(cx, cy, dotSize, 0, Math.PI * 2);
-              ctx.fillStyle = `rgba(${r}, ${g}, ${b}, ${alpha})`;
-              ctx.fill();
-            }
-          }
-        }
-
-        requestAnimationFrame(render);
-      }
-
-      applyTheme();
-      resize();
-      render();
+        try { viewport.contentWindow.location.reload(); } catch (_) {}
+      });
     })();
   </script>
 </body>
